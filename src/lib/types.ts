@@ -1,0 +1,56 @@
+export type Category =
+  | "meeting"
+  | "lecture"
+  | "sports"
+  | "parking"
+  | "culture"
+  | "goods"
+  | "education"
+  | "other";
+
+export type Source = "eshare" | "opendata" | "private";
+
+export type Resource = {
+  id: string;
+  source: Source;
+  external_id: string | null;
+  category: Category;
+  name: string;
+  address: string | null;
+  address_detail: string | null;
+  sido: string | null;
+  sigungu: string | null;
+  lat: number | null;
+  lng: number | null;
+  booking_url: string | null;
+  image_url: string | null;
+  provider: string | null;
+  fee: string | null;
+  open_hours: string | null;
+  target: string | null;
+  apply_method: string | null;
+  contact: string | null;
+  description: string | null;
+  capacity: number | null; // 수량·주차면수
+  data_source: string | null; // 원본 데이터셋 이름
+  data_date: string | null; // 원본 자료 기준일
+  synced_at: string | null;
+  updated_at: string;
+  distance_km?: number; // 내 주변 검색일 때만
+};
+
+export type UserLocation = {
+  lat: number;
+  lng: number;
+  method: "gps" | "ip";
+  label?: string; // IP 위치일 때 도시명
+};
+
+export type SearchParams = {
+  keyword?: string;
+  category?: Category;
+  sido?: string;
+  sigungu?: string;
+  source?: Source;
+  near?: { lat: number; lng: number; radiusKm: number };
+};

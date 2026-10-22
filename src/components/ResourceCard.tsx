@@ -1,0 +1,109 @@
+import { categoryOf, SOURCE_LABEL } from "@/lib/categories";
+import type { Resource } from "@/lib/types";
+
+const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("ko-KR") : "-");
+
+export default function ResourceCard({
+  resource: r,
+  selected,
+  onSelect,
+}: {
+  resource: Resource;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const cat = categoryOf(r.category);
+  const details = [
+    ["운영", r.provider],
+    [r.category === "parking" ? "주차면수" : "수량", r.capacity ? `${r.capacity}${r.category === "parking" ? "면" : "개"}` : null],
+    ["개방 시간", r.open_hours],
+    ["요금", r.fee],
+    ["이용 대상", r.target],
+    ["신청 방법", r.apply_method],
+    ["연락처", r.contact],
+  ].filter(([, v]) => v);
+
+  return (
+    <li
+      id={`card-${r.id}`}
+      onClick={onSelect}
+      className={`cursor-pointer rounded-xl border bg-white p-4 transition hover:shadow-md ${
+        selected ? "border-primary-500 ring-2 ring-primary-200" : "border-gray-200"
+      }`}
+    >
+      <div className="flex items-center gap-2 text-xs">
+        <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2 py-0.5 font-medium text-gray-700">
+          <span className="h-2 w-2 rounded-full" style={{ background: cat.color }} />
+          {cat.label}
+        </span>
+        <span
+          className={`rounded-full px-2 py-0.5 font-medium ${
+            r.source === "private"
+              ? "bg-amber-100 text-amber-800"
+              : r.source === "opendata"
+                ? "bg-secondary-100 text-secondary-800"
+                : "bg-gray-100 text-gray-600"
+          }`}
+        >
+          {SOURCE_LABEL[r.source]}
+        </span>
+        {!r.lat && <span className="text-gray-400">위치 정보 없음</span>}
+        {r.distance_km != null && (
+          <span className="ml-auto font-medium text-primary-700">
+            {r.distance_km < 1 ? `${Math.round(r.distance_km * 1000)}m` : `${r.distance_km.toFixed(1)}km`}
+          </span>
+        )}
+      </div>
+
+      <h3 className="mt-2 font-semibold text-gray-900">{r.name}</h3>
+      <p className="mt-1 text-sm text-gray-600">
+        {r.address}
+        {r.address_detail && <span className="text-gray-400"> · {r.address_detail}</span>}
+      </p>
+
+      {selected && (
+        <div className="mt-3 space-y-2 border-t border-gray-100 pt-3 text-sm">
+          {r.image_url && (
+            // 공유누리 이미지는 외부 주소라 next/image 대신 img 사용
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={r.image_url}
+              alt=""
+              className="h-36 w-full rounded-lg bg-gray-100 object-cover"
+              onError={(e) => (e.currentTarget.style.display = "none")}
+            />
+          )}
+          {r.description && <p className="whitespace-pre-line text-gray-700">{r.description}</p>}
+          {details.length > 0 && (
+            <dl className="grid grid-cols-[5rem_1fr] gap-y-1">
+              {details.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-gray-500">{k}</dt>
+                  <dd className="text-gray-800">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-xs text-gray-400">
+              {r.data_source ? `출처 ${r.data_source}` : `출처 ${SOURCE_LABEL[r.source]}`}
+              {" · "}
+              {r.data_date ? `자료 기준 ${formatDate(r.data_date)}` : `갱신 ${formatDate(r.synced_at ?? r.updated_at)}`}
+            </span>
+            {r.booking_url && (
+              <a
+                href={r.booking_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="rounded-lg bg-primary-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-600"
+              >
+                {r.source === "eshare" ? "공유누리에서 신청" : "신청하기"} →
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
