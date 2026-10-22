@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Suspense } from "react";
 
 const NAV = [
   { href: "/", label: "홈" },
@@ -10,10 +11,37 @@ const NAV = [
   { href: "/trade", label: "바꿈터", hint: "나눔·교환" },
 ];
 
-export default function SiteHeader() {
-  const pathname = usePathname();
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+// 현재 메뉴 강조는 주소를 읽어야 해서 Suspense 안에서만 그린다 (정적 셸에는 강조 없이)
+function ActiveNavLinks() {
+  return <NavLinks pathname={usePathname()} />;
+}
 
+function NavLinks({ pathname }: { pathname: string | null }) {
+  const isActive = (href: string) =>
+    pathname !== null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
+
+  return (
+    <nav aria-label="주 메뉴" className="flex h-full">
+      {NAV.map((n) => (
+        <Link
+          key={n.href}
+          href={n.href}
+          aria-current={isActive(n.href) ? "page" : undefined}
+          className={`flex h-full items-center border-b-[3px] px-3 text-[15px] font-bold transition md:px-5 ${
+            isActive(n.href)
+              ? "border-primary-500 text-primary-600"
+              : "border-transparent text-gray-800 hover:text-primary-600"
+          }`}
+        >
+          {n.label}
+          {n.hint && <span className="ml-1.5 hidden text-xs font-normal text-gray-500 lg:inline">{n.hint}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export default function SiteHeader() {
   return (
     <header className="sticky top-0 z-[1000] shrink-0 bg-white">
       {/* 시제품 안내 (공식 서비스로 오인하지 않도록) */}
@@ -31,23 +59,9 @@ export default function SiteHeader() {
           <span className="text-xl font-bold text-gray-900">서로서로</span>
           <span className="hidden text-sm text-gray-500 lg:inline">지역 공유자원 통합 AI 검색</span>
         </Link>
-        <nav aria-label="주 메뉴" className="flex h-full">
-          {NAV.map((n) => (
-            <Link
-              key={n.href}
-              href={n.href}
-              aria-current={isActive(n.href) ? "page" : undefined}
-              className={`flex h-full items-center border-b-[3px] px-3 text-[15px] font-bold transition md:px-5 ${
-                isActive(n.href)
-                  ? "border-primary-500 text-primary-600"
-                  : "border-transparent text-gray-800 hover:text-primary-600"
-              }`}
-            >
-              {n.label}
-              {n.hint && <span className="ml-1.5 hidden text-xs font-normal text-gray-500 lg:inline">{n.hint}</span>}
-            </Link>
-          ))}
-        </nav>
+        <Suspense fallback={<NavLinks pathname={null} />}>
+          <ActiveNavLinks />
+        </Suspense>
       </div>
     </header>
   );
