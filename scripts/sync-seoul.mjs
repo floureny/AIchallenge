@@ -69,11 +69,31 @@ function toNumber(v) {
   return Number.isFinite(n) && n !== 0 ? n : null;
 }
 
-// 상세 설명: 모든 서비스에 반복되는 이용 안내(1·2번)를 빼고 '3. 상세내용'부터 저장
+// HTML 기호(&lt; &nbsp; 등)와 태그를 걷어 낸 글 (AI가 읽기 좋게)
+// 기호를 먼저 풀고, 영문 태그 모양(<p>, </div> 등)만 지운다. <양말목, 평화의 꽃이 되다> 같은 본문 꺾쇠는 남긴다
+function cleanText(s) {
+  return s
+    .replace(/&nbsp;/g, " ")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/&amp;/g, "&")
+    .replace(/<br\s*\/?>|<\/p>|<\/div>|<\/li>/gi, "\n")
+    .replace(/<\/?[a-z][a-z0-9]*\b[^>]*>/gi, "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t ]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// 상세 설명: 모든 서비스에 반복되는 이용 안내(1·2번)를 빼고 '3. 상세내용'부터 저장 (화면에는 안 보이고 AI 검색이 쓴다)
 function description(s) {
   if (!s) return null;
   const i = s.indexOf("3. 상세내용");
-  const body = (i >= 0 ? s.slice(i + "3. 상세내용".length) : s).replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const body = cleanText(i >= 0 ? s.slice(i + "3. 상세내용".length) : s);
   return body ? body.slice(0, 4000) : null;
 }
 

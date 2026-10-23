@@ -96,11 +96,7 @@ export default function ResourceCard({
               ))}
             </dl>
           )}
-          {r.description && (
-            <p className="max-h-48 overflow-y-auto whitespace-pre-line rounded-lg bg-gray-50 p-2 text-gray-700">
-              {r.description}
-            </p>
-          )}
+          {/* 상세 설명(description)은 정돈되지 않은 원문이 많아 화면에는 보이지 않고, AI 검색만 읽는다 */}
           <div className="flex items-center justify-between gap-2 pt-1">
             <span className="text-xs text-gray-400">
               {r.data_source ? `출처 ${r.data_source}` : `출처 ${SOURCE_LABEL[r.source]}`}

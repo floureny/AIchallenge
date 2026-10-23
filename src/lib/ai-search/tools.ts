@@ -260,6 +260,21 @@ async function loadEshareDetails(resources: Resource[], ctx: ToolContext) {
   }
 }
 
+// 소개글·유의사항 속 이용 제한 문장 (예: "토, 일, 공휴일 미개방")
+// 긴 소개글에 묻혀 놓치지 않도록 자르기 전 전체 글에서 따로 뽑아 준다
+const RESTRICTION = /미개방|비개방|휴관|휴무|이용\s*불가|사용\s*불가|대관\s*불가|불가능|운영\s*(중단|중지)|폐쇄|제외/;
+
+function restrictionNotes(...texts: (string | null | undefined)[]) {
+  const notes = texts
+    .filter(Boolean)
+    .join("\n")
+    .split(/\n|(?<=[.!?])\s+/)
+    .map((l) => l.replace(/\s+/g, " ").replace(/\s+,/g, ",").trim())
+    .filter((l) => RESTRICTION.test(l))
+    .map((l) => l.slice(0, 120));
+  return [...new Set(notes)].slice(0, 4);
+}
+
 async function getResourceDetails({ ids }: { ids: string[] }, ctx: ToolContext) {
   const resources = await loadResources(ids.slice(0, 6), ctx);
   ctx.emit({ type: "status", text: `후보 ${resources.length}곳의 운영·접수 정보를 확인하는 중` });
@@ -280,6 +295,7 @@ async function getResourceDetails({ ids }: { ids: string[] }, ctx: ToolContext) 
       apply_period: [r.apply_start_at, r.apply_end_at],
       use_period: [r.use_start_date, r.use_end_date],
       bookable_now: d ? d.usePsblYn === "Y" : r.bookable, // '신청 가능' 표시. 날짜별 빈 시간은 아님
+      restrictions: restrictionNotes(htmlToText(d?.rsrcIntr), htmlToText(d?.atpn), r.description), // 요일·용도 제한
       free: d ? d.freeYn === "Y" : r.is_free,
       intro: htmlToText(d?.rsrcIntr).slice(0, 800) || r.description?.slice(0, 800) || null,
       caution: htmlToText(d?.atpn).slice(0, 200) || null,

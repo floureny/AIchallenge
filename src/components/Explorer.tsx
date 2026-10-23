@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import ResourceCard from "./ResourceCard";
 import { CATEGORIES, categoryOf, SIDO_LIST } from "@/lib/categories";
@@ -27,12 +26,13 @@ const EXAMPLES = ["주차장", "회의실", "축구할 수 있는 곳", "텐트 
 export default function Explorer({
   initialQuery,
   initialCategory,
-  view = "list",
+  view: initialView = "list",
 }: {
   initialQuery?: string;
   initialCategory?: Category;
   view?: "list" | "map";
 }) {
+  const [view, setView] = useState(initialView);
   const [text, setText] = useState("");
   const [parsed, setParsed] = useState<ParsedQuery | null>(null);
   const [filters, setFilters] = useState<Filters>({});
@@ -164,11 +164,17 @@ export default function Explorer({
 
   const regionValue = filters.nearby && user ? NEAR : (filters.sido ?? "");
 
-  // 목록 ↔ 지도 화면을 오갈 때 검색어·분류를 이어 간다
-  const switchParams = new URLSearchParams();
-  if (text.trim()) switchParams.set("q", text.trim());
-  else if (filters.category) switchParams.set("category", filters.category);
-  const switchHref = `${view === "list" ? "/share/map" : "/share"}${switchParams.size ? `?${switchParams}` : ""}`;
+  // 목록 ↔ 지도: 페이지를 옮기지 않고 같은 화면에서 바꿔 검색 조건·결과를 그대로 둔다
+  // (주소는 /share ↔ /share/map으로만 바꿔 새로고침하면 같은 화면이 열리게 한다)
+  const switchView = () => {
+    const next = view === "list" ? "map" : "list";
+    setView(next);
+    const params = new URLSearchParams();
+    if (text.trim()) params.set("q", text.trim());
+    else if (filters.category) params.set("category", filters.category);
+    window.history.replaceState(null, "", `${next === "map" ? "/share/map" : "/share"}${params.size ? `?${params}` : ""}`);
+  };
+  const switchLabel = view === "list" ? "🗺️ 지도로 보기" : "☰ 카드 목록으로";
 
   const summary = (
     <div className="flex items-center justify-between gap-3 py-3 text-sm text-gray-600">
@@ -183,12 +189,12 @@ export default function Explorer({
         )}
         {!loading && total >= PAGE_SIZE && <span className="text-gray-400"> (상위 {PAGE_SIZE}건 표시)</span>}
       </span>
-      <Link
-        href={switchHref}
+      <button
+        onClick={switchView}
         className="shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50"
       >
-        {view === "list" ? "🗺️ 지도로 보기" : "☰ 카드 목록으로"}
-      </Link>
+        {switchLabel}
+      </button>
     </div>
   );
 
@@ -242,9 +248,9 @@ export default function Explorer({
           {counts.opendata.toLocaleString()} · 민간 {counts.private.toLocaleString()}건
         </p>
       )}
-      <Link href={switchHref} className="mt-3 inline-block text-sm text-primary-700 underline-offset-2 hover:underline">
-        {view === "list" ? "🗺️ 지도로 보기" : "☰ 카드 목록으로"}
-      </Link>
+      <button onClick={switchView} className="mt-3 inline-block text-sm text-primary-700 underline-offset-2 hover:underline">
+        {switchLabel}
+      </button>
     </div>
   );
 
@@ -414,7 +420,7 @@ function MapView({
   total: number;
   radiusKm: number | null;
 }) {
-  const [mobileView, setMobileView] = useState<"list" | "map">("list");
+  const [mobileView, setMobileView] = useState<"list" | "map">(started ? "map" : "list"); // 검색 결과가 있으면 휴대폰에서도 지도 탭부터
   return (
     <>
       <div className="flex border-b border-gray-200 bg-white md:hidden" role="tablist">
