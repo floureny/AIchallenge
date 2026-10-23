@@ -1,7 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import ResourceCard from "./ResourceCard";
 import { CATEGORIES, categoryOf, SIDO_LIST } from "@/lib/categories";
 import { locateUser } from "@/lib/location";
@@ -18,34 +19,38 @@ const ResourceMap = dynamic(() => import("./ResourceMap"), {
 // nearby: 지역 대신 내 위치 기준으로 찾기
 type Filters = Omit<SearchParams, "near"> & { nearby?: boolean };
 
-const FALLBACK_FILTERS: Filters = { category: "parking", sido: "서울특별시" };
 const NEAR = "__near";
 
 const EXAMPLES = ["주차장", "회의실", "축구할 수 있는 곳", "텐트 빌릴 곳", "부산 강당"];
 
+// view: list = 카드형 목록 (나눔터 기본), map = 목록 + 지도 (나눔터 > 지도로 보기)
 export default function Explorer({
   initialQuery,
   initialCategory,
+  view = "list",
 }: {
   initialQuery?: string;
   initialCategory?: Category;
+  view?: "list" | "map";
 }) {
   const [text, setText] = useState("");
-  const [mobileView, setMobileView] = useState<"list" | "map">("list");
   const [parsed, setParsed] = useState<ParsedQuery | null>(null);
-  const [filters, setFilters] = useState<Filters>({ nearby: true });
+  const [filters, setFilters] = useState<Filters>({});
+  const [started, setStarted] = useState(false); // 조건을 하나라도 골라 검색했는지 (그 전에는 시작 안내)
   const [items, setItems] = useState<Resource[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Resource | null>(null);
   const [relaxed, setRelaxed] = useState<string | null>(null);
   const [counts, setCounts] = useState<Awaited<ReturnType<typeof countBySource>> | null>(null);
   const [user, setUser] = useState<UserLocation | null>(null);
-  const [locating, setLocating] = useState(true);
+  const [locating, setLocating] = useState(false);
+  const [locateFailed, setLocateFailed] = useState(false);
   const [radiusKm, setRadiusKm] = useState<number | null>(null);
 
   const run = useCallback(async (f: Filters, loc: UserLocation | null, queryText?: string) => {
+    setStarted(true);
     setLoading(true);
     setError(null);
     setSelected(null);
@@ -86,19 +91,16 @@ export default function Explorer({
     }
   }, []);
 
-  const locate = useCallback(
-    (category?: Category) => {
-      setLocating(true);
-      locateUser().then((loc) => {
-        setLocating(false);
-        setUser(loc);
-        const next: Filters = loc ? { nearby: true, category } : FALLBACK_FILTERS;
-        setFilters(next);
-        run(next, loc);
-      });
-    },
-    [run],
-  );
+  // 위치는 '내 주변'을 고를 때만 묻는다 (들어오자마자 묻지 않아 첫 화면이 빠르다)
+  const locate = useCallback(async () => {
+    setLocating(true);
+    setLocateFailed(false);
+    const loc = await locateUser();
+    setLocating(false);
+    setLocateFailed(!loc);
+    setUser(loc);
+    return loc;
+  }, []);
 
   const submit = useCallback(
     (q: string, loc: UserLocation | null) => {
@@ -120,37 +122,140 @@ export default function Explorer({
     [run],
   );
 
-  // 접속하면 위치 권한을 요청하고 내 주변 자원을 보여 준다 (홈에서 넘어온 검색어·분류가 있으면 그것으로)
+  // 들어오면 바로 검색하지 않고 시작 안내를 보여 준다. 홈에서 넘어온 검색어·분류가 있으면 그것으로 바로 찾는다
   // 페이지를 다시 열 때(뒤로가기 등)는 effect가 다시 실행되므로, 같은 요청이면 건너뛰어 화면 상태를 유지한다
   const handledRef = useRef<string | null>(null);
-  const locationRef = useRef<Promise<UserLocation | null> | null>(null);
   useEffect(() => {
     const key = `${initialQuery ?? ""}|${initialCategory ?? ""}`;
     if (handledRef.current === key) return;
     handledRef.current = key;
 
     countBySource().then(setCounts).catch(() => {});
-    locationRef.current ??= locateUser(); // 위치는 한 번만 요청
-    locationRef.current.then((loc) => {
-      setLocating(false);
-      setUser(loc);
-      if (initialQuery) return submit(initialQuery, loc);
-      const next: Filters = loc
-        ? { nearby: true, category: initialCategory }
-        : { ...FALLBACK_FILTERS, category: initialCategory ?? FALLBACK_FILTERS.category };
-      setFilters(next);
-      run(next, loc);
+    // effect 안에서 바로 상태를 바꾸지 않도록 다음 틱에 실행
+    queueMicrotask(() => {
+      if (initialQuery) submit(initialQuery, null);
+      else if (initialCategory) {
+        const next: Filters = { category: initialCategory };
+        setFilters(next);
+        run(next, null);
+      }
     });
   }, [run, submit, initialQuery, initialCategory]);
 
-  const updateFilter = (patch: Partial<Filters>) => {
+  // 조건(분류·지역·검색어·출처·내 주변)이 하나도 없으면 전체를 불러오지 않고 시작 안내로 돌아간다
+  const updateFilter = (patch: Partial<Filters>, loc: UserLocation | null = user) => {
     const next = { ...filters, ...patch };
     setFilters(next);
     setParsed(null);
-    run(next, user);
+    if (!(next.category || next.keyword || next.sido || next.sigungu || next.source || next.nearby)) {
+      setStarted(false);
+      setItems([]);
+      setTotal(0);
+      setError(null);
+      return;
+    }
+    run(next, loc);
+  };
+
+  const nearMe = async () => {
+    const loc = user ?? (await locate());
+    if (loc) updateFilter({ nearby: true, sido: undefined, sigungu: undefined }, loc);
   };
 
   const regionValue = filters.nearby && user ? NEAR : (filters.sido ?? "");
+
+  // 목록 ↔ 지도 화면을 오갈 때 검색어·분류를 이어 간다
+  const switchParams = new URLSearchParams();
+  if (text.trim()) switchParams.set("q", text.trim());
+  else if (filters.category) switchParams.set("category", filters.category);
+  const switchHref = `${view === "list" ? "/share/map" : "/share"}${switchParams.size ? `?${switchParams}` : ""}`;
+
+  const summary = (
+    <div className="flex items-center justify-between gap-3 py-3 text-sm text-gray-600">
+      <span>
+        {loading ? (
+          "찾는 중…"
+        ) : (
+          <>
+            {radiusKm && <span className="text-primary-700">반경 {radiusKm}km · </span>}
+            검색 결과 <strong className="text-gray-900">{total.toLocaleString()}</strong>건
+          </>
+        )}
+        {!loading && total >= PAGE_SIZE && <span className="text-gray-400"> (상위 {PAGE_SIZE}건 표시)</span>}
+      </span>
+      <Link
+        href={switchHref}
+        className="shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50"
+      >
+        {view === "list" ? "🗺️ 지도로 보기" : "☰ 카드 목록으로"}
+      </Link>
+    </div>
+  );
+
+  const notices = (
+    <>
+      {error && <li className="col-span-full rounded-lg bg-danger-50 p-4 text-sm text-danger-700">{error}</li>}
+      {relaxed && !loading && (
+        <li className="col-span-full rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{relaxed}</li>
+      )}
+      {!loading && !error && items.length === 0 && (
+        <li className="col-span-full rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
+          조건에 맞는 자원이 없습니다.
+          <br />
+          지역을 넓히거나 분류를 바꿔 보세요.
+        </li>
+      )}
+    </>
+  );
+
+  const startGuide = (
+    <div className="mx-auto max-w-3xl py-8 text-center">
+      <p className="text-lg font-semibold text-gray-900">무엇을 찾으세요?</p>
+      <p className="mt-1 text-sm text-gray-600">분류·지역·검색어 중 하나를 고르면 공유자원을 보여 드려요.</p>
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {CATEGORIES.filter((c) => c.value !== "other").map((c) => (
+          <button
+            key={c.value}
+            onClick={() => updateFilter({ category: c.value })}
+            className="rounded-xl border border-gray-200 bg-white px-3 py-4 transition hover:border-primary-500 hover:bg-primary-50"
+          >
+            <span aria-hidden className="text-2xl">
+              {c.icon}
+            </span>
+            <span className="mt-1 block text-sm font-medium text-gray-800">{c.label}</span>
+          </button>
+        ))}
+        <button
+          onClick={nearMe}
+          disabled={locating}
+          className="rounded-xl border border-primary-200 bg-primary-50 px-3 py-4 transition hover:border-primary-500 disabled:opacity-60"
+        >
+          <span aria-hidden className="text-2xl">
+            📍
+          </span>
+          <span className="mt-1 block text-sm font-medium text-primary-800">{locating ? "위치 확인 중…" : "내 주변"}</span>
+        </button>
+      </div>
+      {counts && (
+        <p className="mt-5 text-xs text-gray-400">
+          공유누리 {counts.eshare.toLocaleString()} · 서울시 공공예약 {counts.seoul.toLocaleString()} · 공공데이터{" "}
+          {counts.opendata.toLocaleString()} · 민간 {counts.private.toLocaleString()}건
+        </p>
+      )}
+      <Link href={switchHref} className="mt-3 inline-block text-sm text-primary-700 underline-offset-2 hover:underline">
+        {view === "list" ? "🗺️ 지도로 보기" : "☰ 카드 목록으로"}
+      </Link>
+    </div>
+  );
+
+  const cards = items.map((r) => (
+    <ResourceCard
+      key={r.id}
+      resource={r}
+      selected={selected?.id === r.id}
+      onSelect={() => setSelected(selected?.id === r.id ? null : r)}
+    />
+  ));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -184,7 +289,16 @@ export default function Explorer({
           ))}
         </div>
 
-        <LocationNotice locating={locating} user={user} onRetry={() => locate(filters.category)} />
+        {(locating || locateFailed || filters.nearby) && (
+          <LocationNotice
+            locating={locating}
+            user={user}
+            onRetry={async () => {
+              const loc = await locate();
+              if (loc && filters.nearby) run(filters, loc);
+            }}
+          />
+        )}
 
         {parsed && (
           <p className="mx-auto mt-3 max-w-3xl rounded-lg bg-primary-50 px-3 py-2 text-sm text-primary-900">
@@ -220,13 +334,13 @@ export default function Explorer({
             value={regionValue}
             onChange={(e) => {
               const v = e.target.value;
-              if (v === NEAR) updateFilter({ nearby: true, sido: undefined, sigungu: undefined });
+              if (v === NEAR) nearMe();
               else updateFilter({ nearby: false, sido: v || undefined, sigungu: undefined });
             }}
             className="shrink-0 rounded-full border border-gray-500 bg-white px-3 py-1.5 text-sm"
           >
-            {user && <option value={NEAR}>📍 내 주변</option>}
-            <option value="">전국</option>
+            <option value={NEAR}>📍 내 주변</option>
+            <option value="">{started ? "전국" : "지역 선택"}</option>
             {SIDO_LIST.map((s) => (
               <option key={s}>{s}</option>
             ))}
@@ -238,13 +352,71 @@ export default function Explorer({
           >
             <option value="">전체 출처</option>
             <option value="eshare">공유누리</option>
+            <option value="seoul">서울시 공공예약</option>
             <option value="opendata">공공데이터</option>
             <option value="private">민간</option>
           </select>
         </div>
       </section>
 
-      {/* 결과: 넓은 화면은 목록+지도 나란히, 휴대폰은 목록 기본 + 지도 전환 */}
+      {view === "list" ? (
+        /* 카드형 목록 */
+        <section className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-6xl px-4 pb-8 md:px-6">
+            {started ? (
+              <>
+                {summary}
+                <ul className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {notices}
+                  {cards}
+                </ul>
+              </>
+            ) : (
+              startGuide
+            )}
+          </div>
+        </section>
+      ) : (
+        <MapView
+          {...{ started, startGuide, summary, notices, cards, items, selected, setSelected, user, loading, total }}
+          radiusKm={filters.nearby ? radiusKm : null}
+        />
+      )}
+    </div>
+  );
+}
+
+// 지도 화면: 넓은 화면은 목록+지도 나란히, 휴대폰은 목록 기본 + 지도 전환
+function MapView({
+  started,
+  startGuide,
+  summary,
+  notices,
+  cards,
+  items,
+  selected,
+  setSelected,
+  user,
+  loading,
+  total,
+  radiusKm,
+}: {
+  started: boolean;
+  startGuide: ReactNode;
+  summary: ReactNode;
+  notices: ReactNode;
+  cards: ReactNode;
+  items: Resource[];
+  selected: Resource | null;
+  setSelected: (r: Resource | null) => void;
+  user: UserLocation | null;
+  loading: boolean;
+  total: number;
+  radiusKm: number | null;
+}) {
+  const [mobileView, setMobileView] = useState<"list" | "map">("list");
+  return (
+    <>
       <div className="flex border-b border-gray-200 bg-white md:hidden" role="tablist">
         {(["list", "map"] as const).map((v) => (
           <button
@@ -266,44 +438,17 @@ export default function Explorer({
             mobileView === "list" ? "flex" : "hidden"
           }`}
         >
-          <div className="flex items-center justify-between px-4 py-3 text-sm text-gray-600">
-            <span>
-              {loading ? (
-                "찾는 중…"
-              ) : (
-                <>
-                  {radiusKm && <span className="text-primary-700">반경 {radiusKm}km · </span>}
-                  검색 결과 <strong className="text-gray-900">{total.toLocaleString()}</strong>건
-                </>
-              )}
-              {!loading && total >= PAGE_SIZE && <span className="text-gray-400"> (상위 {PAGE_SIZE}건 표시)</span>}
-            </span>
-            {counts && (
-              <span className="hidden text-xs text-gray-400 sm:inline">
-                공유누리 {counts.eshare.toLocaleString()} · 공공데이터 {counts.opendata.toLocaleString()} · 민간{" "}
-                {counts.private.toLocaleString()}
-              </span>
-            )}
-          </div>
-          <ul className="flex-1 space-y-3 overflow-y-auto px-4 pb-6">
-            {error && <li className="rounded-lg bg-danger-50 p-4 text-sm text-danger-700">{error}</li>}
-            {relaxed && !loading && <li className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{relaxed}</li>}
-            {!loading && !error && items.length === 0 && (
-              <li className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">
-                조건에 맞는 자원이 없습니다.
-                <br />
-                지역을 넓히거나 분류를 바꿔 보세요.
-              </li>
-            )}
-            {items.map((r) => (
-              <ResourceCard
-                key={r.id}
-                resource={r}
-                selected={selected?.id === r.id}
-                onSelect={() => setSelected(selected?.id === r.id ? null : r)}
-              />
-            ))}
-          </ul>
+          {started ? (
+            <>
+              <div className="px-4">{summary}</div>
+              <ul className="flex-1 space-y-3 overflow-y-auto px-4 pb-6">
+                {notices}
+                {cards}
+              </ul>
+            </>
+          ) : (
+            <div className="overflow-y-auto px-4">{startGuide}</div>
+          )}
         </div>
         <div className={`min-h-0 flex-1 md:block ${mobileView === "map" ? "block" : "hidden"}`}>
           <ResourceMap
@@ -315,11 +460,11 @@ export default function Explorer({
               setTimeout(() => document.getElementById(`card-${r.id}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
             }}
             user={user}
-            radiusKm={filters.nearby ? radiusKm : null}
+            radiusKm={radiusKm}
           />
         </div>
       </section>
-    </div>
+    </>
   );
 }
 
@@ -337,7 +482,7 @@ function LocationNotice({
   else if (user?.method === "gps") message = "📍 현재 위치를 기준으로 가까운 자원을 보여 드려요. 위치는 저장하지 않습니다.";
   else if (user?.method === "ip")
     message = `📍 위치 권한이 없어 접속 IP로 찾은 대략적 위치${user.label ? `(${user.label})` : ""}를 기준으로 보여 드려요.`;
-  else message = "위치를 확인하지 못해 서울 주차장을 기본으로 보여 드려요.";
+  else message = "위치를 확인하지 못했어요. 위치 권한을 허용하거나 지역을 직접 골라 주세요.";
 
   return (
     <div className="mx-auto mt-3 flex max-w-3xl items-center justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600">

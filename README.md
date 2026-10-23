@@ -10,6 +10,7 @@ npm install
 npm run dev        # http://localhost:3000
 npm run sync       # 공유누리 → Supabase 전체 동기화 (약 5.6만 건, 수 분)
 npm run sync -- parking   # 특정 분류만 (meeting, lecture, sports, parking, culture, goods, education)
+npm run sync:seoul # 서울시 공공서비스예약 → Supabase (약 3천 건, 접수 상태 포함, 서울시가 내린 서비스는 삭제)
 ```
 
 환경변수는 `.env.local`에 있습니다(깃에 올라가지 않음).
@@ -27,7 +28,9 @@ npm run sync -- classes     # 자원분류목록 → resource_classes (승인 �
 | 주소 | 화면 | 파일 |
 |---|---|---|
 | `/` | 홈(대시보드): 검색, 나눔터·모음터 진입, 현황, 분류별 자원, 수요 신호, 최근 등록 | `src/components/Dashboard.tsx` |
-| `/share` | 나눔터: 공유자원 찾기 (`?q=`, `?category=` 지원) | `src/components/Explorer.tsx` |
+| `/ask` | AI 검색: 자연어 질문 → 자연어 답변 + 예약 바로가기 카드 (`?q=` 지원, 홈 검색창이 여기로 옴) | `src/components/AiSearch.tsx` |
+| `/share` | 나눔터: 공유자원 카드형 목록 (`?q=`, `?category=` 지원) | `src/components/Explorer.tsx` (`view="list"`) |
+| `/share/map` | 나눔터 > 지도로 보기: 목록 + 지도 | `src/components/Explorer.tsx` (`view="map"`) |
 | `/gather` | 모음터: 관리주체 등록 신청, 접수번호로 진행 조회 | `src/components/Gather.tsx` |
 
 모음터 신청은 `public.submissions`에 쌓인다. 브라우저 → `/api/gather`(보안문자 확인) → DB 함수 `submit_resource`
@@ -46,12 +49,30 @@ npm run sync -- classes     # 자원분류목록 → resource_classes (승인 �
 | 경로 | 역할 |
 |---|---|
 | `scripts/sync-eshare.mjs` | 공유누리 OpenAPI(POST+JSON) 수집 → `sync_eshare_batch` RPC로 저장 |
+| `scripts/sync-seoul.mjs` | 서울 열린데이터광장 `tvYeyakCOllect` 수집 → `upsert_resources` RPC로 저장, `finish_sync`로 마무리 (`SEOUL_OPENAPI_KEY` 필요) |
 | `supabase/migrations/0001_init.sql` | DB 스키마 (적용 완료) |
 | `src/lib/query-parser.ts` | 자연어 질문 → 검색 조건. **LLM으로 바꿀 때 이 파일만 교체** |
 | `src/lib/resources.ts` | Supabase 조회, 검색 기록 |
 | `src/components/Explorer.tsx` | 검색창·필터·목록·지도 화면 |
 | `src/components/ResourceMap.tsx` | Leaflet 지도 (OpenStreetMap, 키 불필요) |
 | `src/components/ResourceCard.tsx` | 자원 카드·상세 |
+
+## AI 검색 (`/ask`)
+
+질문 → `/api/ask` → Claude(claude-haiku-5-5)가 도구를 불러 **내부 정보만으로** 찾고 → 답변 글과 추천 카드를 한 줄씩(NDJSON) 흘려보낸다. 웹 검색은 쓰지 않는다.
+
+| 도구 | 하는 일 |
+|---|---|
+| `search_resources` | 내부 DB 검색. 지역 우선 규칙 내장: 시군구 → 같은 시도 → 전국 / 지역이 없으면 내 위치 반경 3→10→30→80km → 전국. 5건이 모일 때까지 넓히고 결과마다 찾은 범위(scope)를 붙인다 |
+| `get_resource_details` | 공유누리 `rsrc/detail`을 **지금** 조회: 신청 가능 여부(`usePsblYn`), 무료 여부, 운영기관, 소개글(운영시간·요금·신청 기간). 서울시 공공예약 자원은 동기화된 접수 상태·접수 기간·이용 기간 |
+| `show_recommendations` | 고른 1~5곳을 예약 버튼이 있는 카드로 화면에 보낸다 |
+
+- 파일: `src/app/api/ask/route.ts`(대화 반복), `src/lib/ai-search/tools.ts`(도구), `prompt.ts`(시스템 프롬프트·오늘 달력), `types.ts`(주고받는 자료)
+- **실시간 예약 현황(날짜·시간대별 빈자리)은 받지 않는다.** 공유누리 OpenAPI에 그런 API가 없다. 그래서 AI는 남은 시간을 단정하지 않고,
+  소개글의 운영시간·신청 기간으로 "○월 ○일부터 신청 가능"을 계산해 알려 주며, 남은 자리는 예약 페이지에서 확인하도록 안내한다.
+  나중에 예약 현황 API를 얻으면 `tools.ts`에 `check_availability` 도구를 하나 더하면 된다.
+- 환경변수: `ANTHROPIC_API_KEY` (서버 전용, `.env.local`과 Vercel 둘 다). 없으면 `/api/ask`가 503으로 안내한다.
+- 같은 접속자 10분에 20번 제한(서버 인스턴스별), 질문 300자 제한. 질문은 `search_logs`에 `[AI]`를 붙여 남긴다.
 
 ## 공공데이터 파일 등록
 
@@ -73,7 +94,11 @@ DB 함수: `nearby_resources(lat, lng, 반경km, 분류, 출처, 검색어, 개�
 
 ## 데이터 모델 (`public.resources`)
 
-- `source`: `eshare`(공유누리) / `private`(민간)
+- `source`: `public.sources`의 코드 — `seoul`(서울시 공공서비스예약) / `eshare`(공유누리) / `opendata`(공공데이터) / `private`(민간)
+- **원본 1건 = 카드 1장.** 출처가 달라도, 같은 이름·주소여도 묶지 않고 그대로 보여 준다. 중복은 `duplicate_candidates` 보기로 확인한 뒤 관리한다
+  (`same_booking`: 공유누리 예약 링크가 서울시 예약과 같음, `same_name_address`: 같은 출처 안에서 이름·주소가 같음)
+- 예약 정보(서울시 등): `apply_status`(접수중·예약마감·접수종료·안내중·예약일시중지), `bookable`, `apply_start_at`~`apply_end_at`, `use_start_date`~`use_end_date`, `class_name`, `is_free`
+- `resource_slots`: 날짜·시간대별 빈자리 (예약 현황 API가 열리면 채운다), `sync_runs`: 동기화 기록 (`0008_booking_sources.sql`)
 - `status`: `pending` / `approved` / `rejected` — **국민 화면에는 `approved`만 보임** (RLS)
 - 공유누리에 없는 표준 양식 항목: `provider`(관리주체), `fee`, `open_hours`, `target`, `apply_method`, `contact`, `description`
   → 카드에 값이 있으면 자동으로 표시됩니다.

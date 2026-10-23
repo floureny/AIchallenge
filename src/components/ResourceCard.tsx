@@ -1,7 +1,11 @@
-import { categoryOf, SOURCE_LABEL } from "@/lib/categories";
+import { applyStatusClass, bookingLabel, categoryOf, SOURCE_LABEL } from "@/lib/categories";
 import type { Resource } from "@/lib/types";
 
 const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("ko-KR") : "-");
+const formatDateTime = (iso: string) =>
+  new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const period = (from: string | null, to: string | null, fmt: (s: string) => string) =>
+  from || to ? `${from ? fmt(from) : ""} ~ ${to ? fmt(to) : ""}` : null;
 
 export default function ResourceCard({
   resource: r,
@@ -14,8 +18,11 @@ export default function ResourceCard({
 }) {
   const cat = categoryOf(r.category);
   const details = [
+    ["분류", r.class_name],
     ["운영", r.provider],
     [r.category === "parking" ? "주차면수" : "수량", r.capacity ? `${r.capacity}${r.category === "parking" ? "면" : "개"}` : null],
+    ["접수 기간", period(r.apply_start_at, r.apply_end_at, formatDateTime)],
+    ["이용 기간", period(r.use_start_date, r.use_end_date, formatDate)],
     ["개방 시간", r.open_hours],
     ["요금", r.fee],
     ["이용 대상", r.target],
@@ -31,7 +38,7 @@ export default function ResourceCard({
         selected ? "border-primary-500 ring-2 ring-primary-200" : "border-gray-200"
       }`}
     >
-      <div className="flex items-center gap-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2 py-0.5 font-medium text-gray-700">
           <span className="h-2 w-2 rounded-full" style={{ background: cat.color }} />
           {cat.label}
@@ -42,11 +49,17 @@ export default function ResourceCard({
               ? "bg-amber-100 text-amber-800"
               : r.source === "opendata"
                 ? "bg-secondary-100 text-secondary-800"
-                : "bg-gray-100 text-gray-600"
+                : r.source === "seoul"
+                  ? "bg-primary-50 text-primary-700"
+                  : "bg-gray-100 text-gray-600"
           }`}
         >
           {SOURCE_LABEL[r.source]}
         </span>
+        {r.apply_status && (
+          <span className={`rounded-full px-2 py-0.5 font-semibold ${applyStatusClass(r.apply_status)}`}>{r.apply_status}</span>
+        )}
+        {r.is_free && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">무료</span>}
         {!r.lat && <span className="text-gray-400">위치 정보 없음</span>}
         {r.distance_km != null && (
           <span className="ml-auto font-medium text-primary-700">
@@ -64,7 +77,7 @@ export default function ResourceCard({
       {selected && (
         <div className="mt-3 space-y-2 border-t border-gray-100 pt-3 text-sm">
           {r.image_url && (
-            // 공유누리 이미지는 외부 주소라 next/image 대신 img 사용
+            // 공유누리·서울시 이미지는 외부 주소라 next/image 대신 img 사용
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={r.image_url}
@@ -73,7 +86,6 @@ export default function ResourceCard({
               onError={(e) => (e.currentTarget.style.display = "none")}
             />
           )}
-          {r.description && <p className="whitespace-pre-line text-gray-700">{r.description}</p>}
           {details.length > 0 && (
             <dl className="grid grid-cols-[5rem_1fr] gap-y-1">
               {details.map(([k, v]) => (
@@ -84,7 +96,12 @@ export default function ResourceCard({
               ))}
             </dl>
           )}
-          <div className="flex items-center justify-between pt-1">
+          {r.description && (
+            <p className="max-h-48 overflow-y-auto whitespace-pre-line rounded-lg bg-gray-50 p-2 text-gray-700">
+              {r.description}
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-2 pt-1">
             <span className="text-xs text-gray-400">
               {r.data_source ? `출처 ${r.data_source}` : `출처 ${SOURCE_LABEL[r.source]}`}
               {" · "}
@@ -96,9 +113,9 @@ export default function ResourceCard({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="rounded-lg bg-primary-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-600"
+                className="shrink-0 rounded-lg bg-primary-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-600"
               >
-                {r.source === "eshare" ? "공유누리에서 신청" : "신청하기"} →
+                {bookingLabel(r.source)} →
               </a>
             )}
           </div>

@@ -8,10 +8,12 @@
         "start": "next start",
         "lint": "eslint",
         "sync": "node --env-file=.env.local scripts/sync-eshare.mjs",
+        "sync:seoul": "node --env-file=.env.local scripts/sync-seoul.mjs",
         "import": "node --env-file=.env.local scripts/import-opendata.mjs",
-    "check-apis": "node --env-file=.env.local scripts/check-eshare-apis.mjs"
+        "check-apis": "node --env-file=.env.local scripts/check-eshare-apis.mjs"
     },
     "dependencies": {
+        "@anthropic-ai/sdk": "^1.1.0",
         "@supabase/supabase-js": "^2.118.0",
         "leaflet": "^1.9.4",
         "next": "16.4.2",

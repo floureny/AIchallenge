@@ -8,7 +8,7 @@ export type Category =
   | "education"
   | "other";
 
-export type Source = "eshare" | "opendata" | "private";
+export type Source = "eshare" | "seoul" | "opendata" | "private";
 
 export type Resource = {
   id: string;
@@ -34,6 +34,15 @@ export type Resource = {
   capacity: number | null; // 수량·주차면수
   data_source: string | null; // 원본 데이터셋 이름
   data_date: string | null; // 원본 자료 기준일
+  class_name: string | null; // 세부 분류 (예: 체육시설 > 테니스장)
+  is_free: boolean | null;
+  // 예약 정보 (서울시 공공서비스예약 등 제공하는 출처만)
+  apply_status: string | null; // 접수중·예약마감·접수종료·안내중·예약일시중지
+  bookable: boolean | null;
+  apply_start_at: string | null;
+  apply_end_at: string | null;
+  use_start_date: string | null;
+  use_end_date: string | null;
   synced_at: string | null;
   updated_at: string;
   distance_km?: number; // 내 주변 검색일 때만

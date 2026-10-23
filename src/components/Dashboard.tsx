@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { CATEGORIES, categoryOf, SOURCE_LABEL } from "@/lib/categories";
 import { getPopularSearches, getRecentResources, getResourceStats, type ResourceStats } from "@/lib/stats";
 
-const EXAMPLES = ["내 주변 주차장", "회의실 빌리기", "축구할 수 있는 곳", "텐트 빌릴 곳"];
+const EXAMPLES = ["이번 주 토요일 풋살할 곳", "내 주변 무료 주차장", "주말에 회의실 빌리기", "텐트 빌릴 곳"];
 
 export default function Dashboard() {
   const router = useRouter();
@@ -24,6 +24,8 @@ export default function Dashboard() {
   }, []);
 
   const go = (query: string) => router.push(`/share?q=${encodeURIComponent(query)}`);
+  // 문장으로 묻는 검색창은 AI 검색으로
+  const ask = (query: string) => router.push(`/ask?q=${encodeURIComponent(query)}`);
 
   return (
     <main className="flex-1">
@@ -37,21 +39,21 @@ export default function Dashboard() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (q.trim()) go(q.trim());
+              if (q.trim()) ask(q.trim());
             }}
             className="mt-6 flex gap-2"
           >
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder='예) "토요일에 주차할 곳", "강남구 회의실"'
+              placeholder='예) "이번 주 토요일에 풋살 할 수 있는 곳 알려줘"'
               className="flex-1 rounded-xl border-2 border-white bg-white px-4 py-3 text-base text-gray-900 shadow-lg outline-none placeholder:text-gray-500 focus:border-primary-300 focus:ring-4 focus:ring-primary-300/50"
             />
-            <button className="rounded-xl bg-primary-500 px-5 font-semibold hover:bg-primary-400">검색</button>
+            <button className="rounded-xl bg-primary-500 px-5 font-semibold hover:bg-primary-400">AI 검색</button>
           </form>
           <div className="mt-3 flex flex-wrap justify-center gap-2 text-sm">
             {EXAMPLES.map((ex) => (
-              <button key={ex} onClick={() => go(ex)} className="rounded-full bg-white/15 px-3 py-1 hover:bg-white/25">
+              <button key={ex} onClick={() => ask(ex)} className="rounded-full bg-white/15 px-3 py-1 hover:bg-white/25">
                 {ex}
               </button>
             ))}
@@ -89,9 +91,10 @@ export default function Dashboard() {
         {/* 현황 */}
         <section>
           <h2 className="mb-3 text-lg font-bold text-gray-900">공유자원 현황</h2>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <StatTile label="전체 공유자원" value={stats?.total} emphasis />
             <StatTile label={SOURCE_LABEL.eshare} value={stats?.bySource.eshare} note="공공기관·지자체 시설·물품" />
+            <StatTile label={SOURCE_LABEL.seoul} value={stats?.bySource.seoul} note="접수 상태 포함" />
             <StatTile label={SOURCE_LABEL.opendata} value={stats?.bySource.opendata} note="공공데이터포털 개방 자료" />
             <StatTile label={SOURCE_LABEL.private} value={stats?.bySource.private} note="모음터 승인 자원" />
           </div>

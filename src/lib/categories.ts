@@ -17,9 +17,22 @@ export const categoryOf = (value: Category) =>
 
 export const SOURCE_LABEL: Record<Source, string> = {
   eshare: "공유누리",
+  seoul: "서울시 공공예약",
   opendata: "공공데이터",
   private: "민간",
 };
+
+// 예약 버튼 문구 (원래 예약하는 곳으로 보낸다)
+export const bookingLabel = (source: Source) =>
+  source === "eshare" ? "공유누리에서 신청" : source === "seoul" ? "서울시 공공예약에서 신청" : "신청하기";
+
+// 접수 상태 배지 색 (글자로도 상태를 적으므로 색만으로 구분하지 않는다)
+export const applyStatusClass = (status: string) =>
+  status === "접수중"
+    ? "bg-success-100 text-success-700"
+    : status === "예약마감"
+      ? "bg-danger-50 text-danger-700"
+      : "bg-gray-100 text-gray-600";
 
 // 2026년 광주·전남 통합 반영 (scripts/lib/region.mjs와 같게 유지)
 export const SIDO_LIST = [
