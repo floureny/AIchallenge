@@ -6,6 +6,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { eshareFetch, NotAuthorizedError } from "./lib/eshare.mjs";
 import { parseRegion } from "./lib/region.mjs";
+import { logSyncRun } from "./lib/sync-log.mjs";
 
 const { ESHARE_API_KEY, SYNC_TOKEN, NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY } =
   process.env;
@@ -96,38 +97,47 @@ async function syncClasses() {
   console.log(`[자원분류목록] ${rows.length}건 저장`);
 }
 
-if (!only || only === "classes") await syncClasses();
+const startedAt = new Date().toISOString();
+let upserted = 0;
+try {
+  if (!only || only === "classes") await syncClasses();
 
-for (const target of TARGETS) {
-  if (only === "classes") break;
-  if (only && only !== target.category && only !== target.code) continue;
+  for (const target of TARGETS) {
+    if (only === "classes") break;
+    if (only && only !== target.category && only !== target.code) continue;
 
-  const first = await fetchPage(target.code, 1);
-  const pages = Math.ceil(first.resultCount / 100);
-  console.log(`[${target.code} ${target.category}] ${first.resultCount}건, ${pages}페이지`);
+    const first = await fetchPage(target.code, 1);
+    const pages = Math.ceil(first.resultCount / 100);
+    console.log(`[${target.code} ${target.category}] ${first.resultCount}건, ${pages}페이지`);
 
-  let done = 0;
-  const CONCURRENCY = 4;
-  for (let start = 1; start <= pages; start += CONCURRENCY) {
-    const pageNos = [];
-    for (let p = start; p < start + CONCURRENCY && p <= pages; p++) pageNos.push(p);
-    const results = await Promise.all(pageNos.map((p) => (p === 1 ? first : fetchPage(target.code, p))));
+    let done = 0;
+    const CONCURRENCY = 4;
+    for (let start = 1; start <= pages; start += CONCURRENCY) {
+      const pageNos = [];
+      for (let p = start; p < start + CONCURRENCY && p <= pages; p++) pageNos.push(p);
+      const results = await Promise.all(pageNos.map((p) => (p === 1 ? first : fetchPage(target.code, p))));
 
-    // 같은 배치 안 중복 rsrcNo 제거 (ON CONFLICT 오류 방지)
-    const byId = new Map();
-    for (const r of results) for (const item of r.data ?? []) if (item.rsrcNo) byId.set(item.rsrcNo, toRow(item, target.category));
-    const rows = [...byId.values()];
+      // 같은 배치 안 중복 rsrcNo 제거 (ON CONFLICT 오류 방지)
+      const byId = new Map();
+      for (const r of results) for (const item of r.data ?? []) if (item.rsrcNo) byId.set(item.rsrcNo, toRow(item, target.category));
+      const rows = [...byId.values()];
 
-    const { error } = await supabase.rpc("sync_eshare_batch", {
-      p_token: SYNC_TOKEN,
-      p_rows: rows,
-      p_overwrite: target.overwrite,
-    });
-    if (error) throw new Error(`DB 저장 실패: ${error.message}`);
-    done += rows.length;
-    process.stdout.write(`\r  ${done}/${first.resultCount}`);
+      const { error } = await supabase.rpc("sync_eshare_batch", {
+        p_token: SYNC_TOKEN,
+        p_rows: rows,
+        p_overwrite: target.overwrite,
+      });
+      if (error) throw new Error(`DB 저장 실패: ${error.message}`);
+      done += rows.length;
+      upserted += rows.length;
+      process.stdout.write(`\r  ${done}/${first.resultCount}`);
+    }
+    console.log();
   }
-  console.log();
+} catch (err) {
+  await logSyncRun(supabase, { source: "eshare", startedAt, upserted, status: "failed", error: err, note: only ? `일부만: ${only}` : null });
+  throw err;
 }
 
+await logSyncRun(supabase, { source: "eshare", startedAt, upserted, status: "success", note: only ? `일부만: ${only}` : null });
 console.log("동기화 완료");

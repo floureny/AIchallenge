@@ -3,6 +3,7 @@
 // 종합 목록(tvYeyakCOllect: 체육시설·시설대관·교육·문화행사·진료)을 모두 받고, 서울시가 내린 서비스는 지운다.
 
 import { createClient } from "@supabase/supabase-js";
+import { logSyncRun } from "./lib/sync-log.mjs";
 
 const { SEOUL_OPENAPI_KEY, SYNC_TOKEN, NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY } = process.env;
 
@@ -154,45 +155,51 @@ async function toRow(r) {
 const supabase = createClient(NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 // DB 시각과 이 컴퓨터 시각이 조금 달라도 이번에 저장한 자원을 지우지 않도록 여유를 둔다
 const startedAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-
-const first = await fetchRange(1, PAGE);
-const total = first.list_total_count;
-const items = [...first.row];
-for (let start = PAGE + 1; start <= total; start += PAGE) {
-  items.push(...(await fetchRange(start, Math.min(start + PAGE - 1, total))).row);
-}
-console.log(`[서울시 공공서비스예약] ${items.length}/${total}건 받음`);
-
-const byId = new Map();
-for (const r of items) if (r.SVCID) byId.set(r.SVCID, r);
 const rows = [];
-for (const r of byId.values()) rows.push(await toRow(r));
 
-let done = 0;
-for (let i = 0; i < rows.length; i += BATCH) {
-  const { error } = await supabase.rpc("upsert_resources", {
-    p_token: SYNC_TOKEN,
-    p_source: "seoul",
-    p_rows: rows.slice(i, i + BATCH),
-  });
-  if (error) throw new Error(`DB 저장 실패: ${error.message}`);
-  done += Math.min(BATCH, rows.length - i);
-  process.stdout.write(`\r  ${done}/${rows.length}`);
-}
-console.log();
+try {
+  const first = await fetchRange(1, PAGE);
+  const total = first.list_total_count;
+  const items = [...first.row];
+  for (let start = PAGE + 1; start <= total; start += PAGE) {
+    items.push(...(await fetchRange(start, Math.min(start + PAGE - 1, total))).row);
+  }
+  console.log(`[서울시 공공서비스예약] ${items.length}/${total}건 받음`);
 
-// 목록을 끝까지 받았을 때만 내려간 서비스를 지운다
-if (items.length === total) {
-  const { data: removed, error } = await supabase.rpc("finish_sync", {
-    p_token: SYNC_TOKEN,
-    p_source: "seoul",
-    p_started_at: startedAt,
-    p_upserted: rows.length,
-  });
-  if (error) throw new Error(`마무리 실패: ${error.message}`);
-  console.log(`  서울시가 내린 서비스 ${removed}건 삭제`);
-} else {
-  console.log("  목록을 다 받지 못해 삭제는 건너뜀");
+  const byId = new Map();
+  for (const r of items) if (r.SVCID) byId.set(r.SVCID, r);
+  for (const r of byId.values()) rows.push(await toRow(r));
+
+  let done = 0;
+  for (let i = 0; i < rows.length; i += BATCH) {
+    const { error } = await supabase.rpc("upsert_resources", {
+      p_token: SYNC_TOKEN,
+      p_source: "seoul",
+      p_rows: rows.slice(i, i + BATCH),
+    });
+    if (error) throw new Error(`DB 저장 실패: ${error.message}`);
+    done += Math.min(BATCH, rows.length - i);
+    process.stdout.write(`\r  ${done}/${rows.length}`);
+  }
+  console.log();
+
+  // 목록을 끝까지 받았을 때만 내려간 서비스를 지운다
+  if (items.length === total) {
+    const { data: removed, error } = await supabase.rpc("finish_sync", {
+      p_token: SYNC_TOKEN,
+      p_source: "seoul",
+      p_started_at: startedAt,
+      p_upserted: rows.length,
+    });
+    if (error) throw new Error(`마무리 실패: ${error.message}`);
+    console.log(`  서울시가 내린 서비스 ${removed}건 삭제`);
+  } else {
+    console.log("  목록을 다 받지 못해 삭제는 건너뜀");
+    await logSyncRun(supabase, { source: "seoul", startedAt, upserted: rows.length, status: "success", note: `목록 일부만 받음 (${items.length}/${total})` });
+  }
+} catch (err) {
+  await logSyncRun(supabase, { source: "seoul", startedAt, upserted: rows.length, status: "failed", error: err });
+  throw err;
 }
 
 const status = {};
