@@ -14,7 +14,7 @@ import {
   type SubmissionStatus,
 } from "@/lib/gather";
 import { photoUrl } from "@/lib/photos";
-import { inputCls, PageHeader, Pagination, primaryBtn } from "../ui";
+import { inputCls, PageHeader, Pagination, primaryBtn, secondaryBtn } from "../ui";
 
 const STATUS_TABS: { value?: SubmissionStatus; label: string }[] = [
   { label: "전체" },
@@ -50,9 +50,14 @@ export default function GatherBoard() {
         badge="등록"
         desc="아파트·교회·상가·기관의 비어 있는 주차장, 공간, 물품 등록 신청 게시판이에요. 검토·승인을 거쳐 나눔터에 표출됩니다."
         action={
-          <Link href="/gather/new" className={`${primaryBtn} px-5 py-3 text-base`}>
-            ＋ 등록 신청하기
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/gather/agency" className={`${secondaryBtn} px-5 py-3 text-base`}>
+              지자체 서비스 등록
+            </Link>
+            <Link href="/gather/new" className={`${primaryBtn} px-5 py-3 text-base`}>
+              ＋ 등록 신청하기
+            </Link>
+          </div>
         }
       >
         <ol className="mt-5 flex flex-wrap items-center gap-1.5 text-sm text-gray-700">
@@ -191,12 +196,22 @@ export default function GatherBoard() {
             </p>
             <p className="mt-2 text-xs text-gray-500">게시판에는 연락처와 접수번호가 공개되지 않아요.</p>
           </div>
-          <div className="rounded-2xl border border-dashed border-gray-300 p-5 text-sm text-gray-500">
-            <h2 className="font-bold text-gray-700">지자체 담당자용 (준비 중)</h2>
-            <p className="mt-2">엑셀 일괄 등록·내보내기와 신청 검토·승인은 관리자 화면에서 제공할 예정이에요.</p>
-            <Link href="/admin" className="mt-2 inline-block text-primary-600 hover:underline">
-              관리자 화면 (미완성) →
+          <div className="rounded-2xl border border-primary-200 bg-primary-50 p-5 text-sm text-gray-700">
+            <h2 className="font-bold text-gray-900">지자체 담당자이신가요?</h2>
+            <p className="mt-2">
+              기관이 운영하는 <strong>공영주차장·공공시설·물품 대여 예약 시스템</strong>을 서로서로에 연결해 보세요. 주민이 나눔터와 AI 검색에서
+              찾고, 기관 예약 누리집으로 바로 이동해요.
+            </p>
+            <Link href="/gather/agency" className={`${primaryBtn} mt-3 w-full`}>
+              지자체 서비스 등록 신청 →
             </Link>
+            <p className="mt-3 text-xs text-gray-500">
+              신청 검토·승인은{" "}
+              <Link href="/admin" className="text-primary-600 hover:underline">
+                관리자 화면(준비 중)
+              </Link>
+              에서 제공할 예정이에요.
+            </p>
           </div>
         </aside>
       </div>
