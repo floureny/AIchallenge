@@ -53,24 +53,18 @@ export async function submitResource(input: SubmissionInput, captchaToken: strin
   return data.receiptNo as string;
 }
 
-// 민간 자원 신청 → 없으면 지자체 서비스 신청 순으로 찾는다 (접수번호 형식이 같음)
 export async function getSubmissionStatus(receiptNo: string) {
-  for (const fn of ["submission_status", "agency_application_status"]) {
-    const { data, error } = await supabase.rpc(fn, { p_receipt_no: receiptNo });
-    if (error) throw new Error(error.message);
-    if (data?.[0]) return data[0] as SubmissionStatusResult;
-  }
-  return null;
+  const { data, error } = await supabase.rpc("submission_status", { p_receipt_no: receiptNo });
+  if (error) throw new Error(error.message);
+  return ((data ?? [])[0] ?? null) as {
+    receipt_no: string;
+    name: string;
+    status: SubmissionStatus;
+    review_note: string | null;
+    created_at: string;
+    reviewed_at: string | null;
+  } | null;
 }
-
-type SubmissionStatusResult = {
-  receipt_no: string;
-  name: string;
-  status: SubmissionStatus;
-  review_note: string | null;
-  created_at: string;
-  reviewed_at: string | null;
-};
 
 // 게시판 (연락처·접수번호는 DB 함수가 내보내지 않음)
 export type SubmissionListItem = {
