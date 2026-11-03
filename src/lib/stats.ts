@@ -10,7 +10,7 @@ export type ResourceStats = {
 export async function getResourceStats(): Promise<ResourceStats> {
   const { data, error } = await supabase.rpc("resource_stats");
   if (error) throw error;
-  const stats: ResourceStats = { total: 0, bySource: { eshare: 0, seoul: 0, opendata: 0, private: 0 }, byCategory: {} };
+  const stats: ResourceStats = { total: 0, bySource: { eshare: 0, seoul: 0, opendata: 0, private: 0, local: 0 }, byCategory: {} };
   for (const { source, category, n } of (data ?? []) as { source: Source; category: Category; n: number }[]) {
     stats.total += n;
     stats.bySource[source] += n;

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CATEGORIES, categoryOf, SOURCE_LABEL } from "@/lib/categories";
+import { TRADE_ENABLED } from "@/lib/features";
 import { getPopularSearches, getRecentResources, getResourceStats, type ResourceStats } from "@/lib/stats";
 
 const EXAMPLES = ["이번 주 토요일 풋살할 곳", "내 주변 무료 주차장", "주말에 회의실 빌리기", "텐트 빌릴 곳"];
@@ -63,7 +64,7 @@ export default function Dashboard() {
 
       <div className="mx-auto max-w-6xl space-y-8 px-4 py-8 md:px-6">
         {/* 나눔터 / 모음터 진입 */}
-        <section className="-mt-14 grid gap-4 md:grid-cols-3">
+        <section className={`-mt-14 grid gap-4 ${TRADE_ENABLED ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
           <EntryCard
             href="/share"
             title="나눔터"
@@ -79,13 +80,15 @@ export default function Dashboard() {
             cta="우리 자원 등록 신청"
             steps={["신청", "검토", "승인", "등록·표출"]}
           />
-          <EntryCard
-            href="/trade"
-            title="바꿈터"
-            badge="나눔·교환"
-            desc="다 쓴 유아용품, 작아진 교복, 다 읽은 책. 버리기 전에 이웃과 나누고 바꿔요."
-            cta="나눔·교환 글 보기"
-          />
+          {TRADE_ENABLED && (
+            <EntryCard
+              href="/trade"
+              title="바꿈터"
+              badge="나눔·교환"
+              desc="다 쓴 유아용품, 작아진 교복, 다 읽은 책. 버리기 전에 이웃과 나누고 바꿔요."
+              cta="나눔·교환 글 보기"
+            />
+          )}
         </section>
 
         {/* 현황 */}

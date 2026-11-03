@@ -3,6 +3,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { categoryOf, SOURCE_LABEL } from "../categories";
 import { fetchEshareDetails, htmlToText, type EshareDetail } from "../eshare";
+import { TRADE_ENABLED } from "../features";
 import { serverSupabase } from "../server-guard";
 import type { Category, Resource } from "../types";
 import type { AskEvent, AskRequest, Recommendation } from "./types";
@@ -80,6 +81,24 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
         time_to: { type: ["string", "null"], description: "이 시각 이전 (HH:MM). 없으면 null" },
       },
       required: ["date_from", "date_to", "sport", "sigungu", "time_from", "time_to"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "find_baby_items",
+    description:
+      "광진구 육아용품 모음터(주민 기부 물품을 지자체가 검수·소독해 빌려주는 대여 물품)에서 품목을 보유한 거점과 지금 대여 가능한 수를 찾는다. " +
+      "유모차·아기침대·보행기·바운서·아기식탁의자·아기띠·카시트 같은 육아용품을 빌리려는 질문에 쓴다. 시연용 가상 데이터이고 거점 이름은 가칭이다. " +
+      "보유하지 않은 품목이면 places가 비어 있다. 찾은 결과는 지자체 수요 리포트에 개인정보 없이 기록된다.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        item: { type: "string", description: "품목 한 단어 (예: 유모차, 보행기, 카시트)" },
+        sigungu: { type: ["string", "null"], description: "구 (예: 광진구). 없으면 null" },
+        question: { type: "string", description: "사용자 질문 원문 (수요 기록용)" },
+      },
+      required: ["item", "sigungu", "question"],
       additionalProperties: false,
     },
   },
@@ -497,6 +516,86 @@ async function findOpenSlots(input: SlotInput, ctx: ToolContext) {
   };
 }
 
+// ---------- find_baby_items (육아용품 모음터, 시연용 가상 데이터) ----------
+
+type BabyInput = { item: string; sigungu: string | null; question: string };
+type BabyRow = {
+  resource_id: string;
+  depot_id: string;
+  depot_name: string;
+  depot_address: string;
+  open_hours: string;
+  item_type: string;
+  item_name: string;
+  available: number;
+  total: number;
+  next_due: string | null;
+  rental_days: number;
+  fee: string;
+};
+
+async function findBabyItems(input: BabyInput, ctx: ToolContext) {
+  const word = (input.item ?? "").replace(/[^가-힣a-zA-Z0-9 ]/g, "").trim().slice(0, 30);
+  const sigungu = input.sigungu?.trim() || null;
+  ctx.emit({ type: "status", text: `${sigungu ?? "모음터"} 육아용품 대여 물품에서 ${word} 찾는 중` });
+
+  const { data, error } = await serverSupabase.rpc("baby_find", { p_item: word, p_sigungu: sigungu });
+  if (error) throw error;
+  const rows = (data ?? []) as BabyRow[];
+  const available = rows.reduce((t, r) => t + r.available, 0);
+  await loadResources(rows.map((r) => r.resource_id), ctx);
+
+  // 찾았지만 없었던 수요: 개인정보와 연결하지 않고 질문·품목·지역만 남긴다
+  serverSupabase
+    .from("baby_demand_logs")
+    .insert({
+      question: (input.question ?? "").slice(0, 300),
+      item_type: rows[0]?.item_type ?? null,
+      item_word: word,
+      area: sigungu ?? "광진구",
+      matched: rows.length > 0,
+      available,
+    })
+    .then(() => {});
+
+  // 빌릴 수 없으면 답변 아래에 바로 가기 버튼
+  if (available === 0) {
+    const name = rows[0]?.item_name ?? word;
+    ctx.emit({
+      type: "actions",
+      items: [
+        ...(TRADE_ENABLED
+          ? [{ label: `바꿈터에 '${name} 구해요' 글 쓰기`, href: `/trade/new?kind=wanted&category=baby&title=${encodeURIComponent(`${name} 구해요`)}` }]
+          : []),
+        { label: "쓰지 않는 육아용품 기부하기", href: "/gather/donate" },
+      ],
+    });
+  }
+
+  const { data: offered } = await serverSupabase.rpc("baby_find", { p_item: "", p_sigungu: sigungu });
+  return {
+    data_kind: "sample",
+    note: "광진구 육아용품 모음터의 시연용 가상 데이터(거점 이름은 가칭). 답변에 한 번 밝힐 것.",
+    held: rows.length > 0, // 이 품목을 가진 거점이 있는지
+    available_total: available,
+    places: rows.map((r) => ({
+      id: r.resource_id,
+      depot: r.depot_name,
+      address: r.depot_address,
+      open_hours: r.open_hours,
+      available: r.available,
+      total: r.total,
+      status: r.available > 0 ? `대여 가능 ${r.available}/${r.total}` : `재고 없음(0/${r.total})`,
+      next_return: r.next_due,
+      rental_days: r.rental_days,
+      fee: r.fee,
+    })),
+    // 보유하지 않은 품목일 때 바꿔 물어볼 만한 품목
+    offered_items: [...new Set(((offered ?? []) as BabyRow[]).map((r) => r.item_name))],
+    alternatives_shown: available === 0 ? [...(TRADE_ENABLED ? ["바꿈터 '구해요' 글쓰기 버튼"] : []), "육아용품 기부 버튼"] : [],
+  };
+}
+
 // ---------- show_recommendations ----------
 
 async function showRecommendations(
@@ -539,6 +638,8 @@ export async function runTool(name: string, input: unknown, ctx: ToolContext): P
       return showRecommendations(input as Parameters<typeof showRecommendations>[0], ctx);
     case "find_open_slots":
       return findOpenSlots(input as SlotInput, ctx);
+    case "find_baby_items":
+      return findBabyItems(input as BabyInput, ctx);
     case "suggest_followups": {
       const questions = ((input as { questions: string[] }).questions ?? [])
         .map((q) => q.trim().slice(0, 40))

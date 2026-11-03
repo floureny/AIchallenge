@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { SIDO_LIST } from "@/lib/categories";
 import { createTradePost, TRADE_CATEGORIES, TRADE_KINDS, TradeError, type TradeCategory, type TradeKind } from "@/lib/trade";
@@ -42,7 +43,15 @@ const looksPersonal = (s: string) => /01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}|\d{2,
 
 export default function TradeForm() {
   const router = useRouter();
-  const [f, setF] = useState<FormState>(EMPTY);
+  // 다른 화면에서 넘어온 내용 미리 채우기 (예: AI 검색 '구해요', 모음터 불합격 물품 '나눔')
+  const q = useSearchParams();
+  const [f, setF] = useState<FormState>(() => {
+    const kind = TRADE_KINDS.find((k) => k.value === q.get("kind"))?.value;
+    const category = TRADE_CATEGORIES.find((c) => c.value === q.get("category"))?.value;
+    const title = q.get("title")?.slice(0, 60);
+    const body = q.get("body")?.slice(0, 3000);
+    return { ...EMPTY, ...(kind && { kind }), ...(category && { category }), ...(title && { title }), ...(body && { body }) };
+  });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const captchaRef = useRef<CaptchaHandle>(null);

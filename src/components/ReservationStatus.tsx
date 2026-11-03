@@ -16,7 +16,9 @@ import {
   type Slot,
   type WeekSummary,
 } from "@/lib/slots";
+import { isBabyItem, type BabyStock } from "@/lib/baby";
 import type { Resource } from "@/lib/types";
+import BabyStockPanel from "./baby/BabyStock";
 
 const FREE = "#0ca30c"; // 상태 '좋음' 색 (아이콘·글자와 함께)
 const HATCH = "repeating-linear-gradient(135deg, #cdd1d5 0 4px, #e6e8ea 4px 8px)";
@@ -48,19 +50,24 @@ function useWeekSummary(resource: Resource, from: string, given: WeekSummary | n
   return state?.key === key ? state.value : undefined;
 }
 
-export default function ReservationStatus({
-  resource,
-  summary,
-  focusDate,
-  compact,
-  external = false,
-}: {
+type StatusProps = {
   resource: Resource;
   summary?: WeekSummary | null; // undefined: 아직 모름, null: 시간 정보 없음
   focusDate?: string | null; // AI가 물어본 날짜
   compact?: boolean; // 목록에서 접힌 카드: 7일 요약만
   external?: boolean; // 목록처럼 부모가 한꺼번에 불러와 넘겨주는 경우 (직접 불러오지 않음)
-}) {
+  babyStock?: BabyStock | null; // 육아용품 대여 현황 (목록이 한꺼번에 불러옴)
+};
+
+// 같은 자리, 자원 종류에 맞는 내용: 육아용품은 대여 현황, 그 밖에는 시간대 예약 현황
+export default function ReservationStatus(props: StatusProps) {
+  if (isBabyItem(props.resource)) {
+    return <BabyStockPanel resource={props.resource} stock={props.babyStock} external={props.external} compact={props.compact} />;
+  }
+  return <SlotStatus {...props} />;
+}
+
+function SlotStatus({ resource, summary, focusDate, compact, external = false }: StatusProps) {
   const today = kstToday();
   // 물어본 날이 이번 주 밖이면 그날이 가운데 오게
   const from = focusDate && focusDate > kstToday(6) ? shiftDate(focusDate, -3) : today;

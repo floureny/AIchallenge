@@ -48,14 +48,38 @@ export default function GatherBoard() {
       <PageHeader
         title="모음터"
         badge="등록"
-        desc="아파트·교회·상가·기관의 비어 있는 주차장, 공간, 물품 등록 신청 게시판이에요. 검토·승인을 거쳐 나눔터에 표출됩니다."
-        action={
-          <Link href="/gather/new" className={`${primaryBtn} px-5 py-3 text-base`}>
-            ＋ 등록 신청하기
-          </Link>
-        }
+        desc="버리기 전에 나누는 입구예요. 쓰지 않는 육아용품을 맡기거나, 기관이 가진 주차장·공간·물품을 등록해 나눔터에서 이웃이 찾게 해요."
       >
-        <ol className="mt-5 flex flex-wrap items-center gap-1.5 text-sm text-gray-700">
+        {/* 두 갈래: 주민의 물품 기부 / 기관의 자원 등록 */}
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
+          <div className="rounded-2xl border-2 border-primary-300 bg-primary-50/60 p-4">
+            <p className="text-xs font-semibold text-primary-700">주민 · 개인</p>
+            <h2 className="mt-0.5 text-lg font-bold text-gray-900">
+              <span aria-hidden>👶</span> 육아용품 기부
+            </h2>
+            <p className="mt-1 text-sm text-gray-700">짧게 쓰고 남은 유모차·아기침대·보행기 등을 맡기면 검수·소독을 거쳐 광진구 대여 물품이 돼요.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href="/gather/donate" className={`${primaryBtn} px-4 py-2.5`}>
+                기부 신청하기
+              </Link>
+              <Link href="/gather/donate/status" className="inline-flex items-center rounded-lg border border-primary-300 bg-white px-4 py-2.5 text-sm text-primary-800 hover:bg-primary-50">
+                기부 진행 조회
+              </Link>
+            </div>
+          </div>
+          <div className="rounded-2xl border border-gray-200 bg-white p-4">
+            <p className="text-xs font-semibold text-gray-500">기관 · 단체</p>
+            <h2 className="mt-0.5 text-lg font-bold text-gray-900">
+              <span aria-hidden>🏢</span> 기관 자원 등록
+            </h2>
+            <p className="mt-1 text-sm text-gray-700">아파트·교회·상가·기관의 비어 있는 주차장, 공간, 물품을 등록하면 검토·승인을 거쳐 나눔터에 표출돼요.</p>
+            <Link href="/gather/new" className="mt-3 inline-flex items-center rounded-lg border border-gray-400 bg-white px-4 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50">
+              ＋ 자원 등록 신청
+            </Link>
+          </div>
+        </div>
+        <p className="mt-5 text-sm font-semibold text-gray-800">기관 자원 등록 신청 게시판</p>
+        <ol className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-gray-700">
           {STATUS_STEPS.map((s, i) => (
             <li key={s.value} className="flex items-center gap-1.5">
               <span className="rounded-md bg-gray-100 px-2.5 py-1">

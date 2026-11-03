@@ -1,7 +1,9 @@
 // 바꿈터 댓글: 같은 접속지 하루 30건까지 (DB 함수에서 제한)
+import { TRADE_ENABLED } from "@/lib/features";
 import { clientIpHash, dbErrorResponse, readJson, serverSupabase } from "@/lib/server-guard";
 
 export async function POST(request: Request) {
+  if (!TRADE_ENABLED) return Response.json({ error: "바꿈터는 지금 운영하지 않아요." }, { status: 404 });
   const body = await readJson<{ postId?: string; comment?: Record<string, unknown> }>(request);
   if (!body?.postId) return Response.json({ error: "잘못된 요청입니다." }, { status: 400 });
 

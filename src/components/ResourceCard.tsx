@@ -1,4 +1,5 @@
 import { applyStatusClass, bookingLabel, categoryOf, SOURCE_LABEL } from "@/lib/categories";
+import type { BabyStock } from "@/lib/baby";
 import type { WeekSummary } from "@/lib/slots";
 import type { Resource } from "@/lib/types";
 import ReservationStatus from "./ReservationStatus";
@@ -14,11 +15,13 @@ export default function ResourceCard({
   selected,
   onSelect,
   slotSummary,
+  babyStock,
 }: {
   resource: Resource;
   selected: boolean;
   onSelect: () => void;
   slotSummary?: WeekSummary | null; // 목록이 한꺼번에 불러온 예약 현황 (undefined: 불러오는 중)
+  babyStock?: BabyStock | null; // 육아용품 대여 현황
 }) {
   const cat = categoryOf(r.category);
   const details = [
@@ -79,7 +82,7 @@ export default function ResourceCard({
       </p>
 
       {/* 모든 카드에 같은 자리: 서울시 체육시설은 시간대, 나머지는 '실시간 현황 미제공' */}
-      <ReservationStatus resource={r} summary={slotSummary} compact={!selected} external />
+      <ReservationStatus resource={r} summary={slotSummary} babyStock={babyStock} compact={!selected} external />
 
       {selected && (
         <div className="mt-3 space-y-2 border-t border-gray-100 pt-3 text-sm">

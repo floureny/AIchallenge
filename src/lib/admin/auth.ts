@@ -50,6 +50,41 @@ export function isAdminRequest(request: Request) {
   return Number(exp) > Date.now();
 }
 
+// ---------- 현장 작업자 (육아용품 모음터) ----------
+// 요청에 따라 아이디는 사용자별, 비밀번호는 하나로 고정했다. 회원가입이 생기면 이 목록을 대신한다.
+export const WORKER_IDS = ["worker01", "worker02", "worker03", "worker04", "worker05"];
+const WORKER_PASSWORD = "wjdqn24";
+export const WORKER_COOKIE = "seorosero_worker";
+
+export function checkWorkerCredentials(id: string, password: string) {
+  const known = WORKER_IDS.some((w) => safeEqual(id.trim().toLowerCase(), w));
+  const pwOk = safeEqual(password, WORKER_PASSWORD);
+  return known && pwOk;
+}
+
+export function createWorkerCookie(id: string) {
+  const value = `${id}.${Date.now() + SESSION_HOURS * 3600_000}`;
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `${WORKER_COOKIE}=${value}.${sign(`worker|${value}`)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_HOURS * 3600}${secure}`;
+}
+
+export const clearWorkerCookie = () => `${WORKER_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`;
+
+// 로그인한 작업자 아이디 (없으면 null)
+export function workerFromRequest(request: Request) {
+  const raw = request.headers
+    .get("cookie")
+    ?.split(";")
+    .map((c) => c.trim())
+    .find((c) => c.startsWith(`${WORKER_COOKIE}=`))
+    ?.slice(WORKER_COOKIE.length + 1);
+  if (!raw) return null;
+  const [id, exp, sig] = raw.split(".");
+  if (!id || !exp || !sig || !WORKER_IDS.includes(id)) return null;
+  if (!safeEqual(sig, sign(`worker|${id}.${exp}`)) || Number(exp) <= Date.now()) return null;
+  return id;
+}
+
 // 로그인 실패가 이어지면 잠시 막는다 (접속지별 10분에 5회)
 const failures = new Map<string, number[]>();
 export function loginBlocked(key: string) {

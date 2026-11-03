@@ -23,6 +23,7 @@ type Exchange = {
   answer: string;
   cards: Recommendation[];
   followups: string[]; // AI가 제안한 이어서 물어볼 질문
+  actions: { label: string; href: string }[]; // 바로 가기 버튼 (예: 바꿈터 '구해요' 글쓰기)
   error: string | null;
   done: boolean;
 };
@@ -43,7 +44,7 @@ export default function AiSearch({ initialQuery }: { initialQuery?: string }) {
     async (question: string, previous: Exchange[]) => {
       const index = previous.length;
       setText("");
-      setExchanges([...previous, { question, statuses: [], answer: "", cards: [], followups: [], error: null, done: false }]);
+      setExchanges([...previous, { question, statuses: [], answer: "", cards: [], followups: [], actions: [], error: null, done: false }]);
 
       // 질문에 지역이 없을 때 쓸 위치 (처음 한 번만 요청)
       locationRef.current ??= locateUser();
@@ -89,6 +90,7 @@ export default function AiSearch({ initialQuery }: { initialQuery?: string }) {
             else if (event.type === "text") update(index, (e) => ({ answer: e.answer + event.delta }));
             else if (event.type === "cards") update(index, () => ({ cards: event.items }));
             else if (event.type === "followups") update(index, () => ({ followups: event.items }));
+            else if (event.type === "actions") update(index, () => ({ actions: event.items }));
             else if (event.type === "error") update(index, () => ({ error: event.message }));
           }
         }
@@ -238,6 +240,16 @@ function ExchangeView({
         )}
 
         {e.error && <p className="mt-2 rounded-lg bg-danger-50 p-3 text-sm text-danger-700">{e.error}</p>}
+
+        {e.done && e.actions.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {e.actions.map((a) => (
+              <Link key={a.href} href={a.href} className="rounded-lg border border-primary-300 bg-primary-50 px-3 py-2 text-sm font-semibold text-primary-800 hover:bg-primary-100">
+                {a.label} →
+              </Link>
+            ))}
+          </div>
+        )}
 
         {e.cards.length > 0 && (
           <div className="mt-4">

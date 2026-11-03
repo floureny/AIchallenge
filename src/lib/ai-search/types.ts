@@ -25,5 +25,6 @@ export type AskEvent =
   | { type: "text"; delta: string } // 답변 글자
   | { type: "cards"; items: Recommendation[] }
   | { type: "followups"; items: string[] } // 이어서 물어볼 질문 예시 (누르면 바로 질문)
+  | { type: "actions"; items: { label: string; href: string }[] } // 답변 아래 바로 가기 버튼 (예: 바꿈터 '구해요' 글쓰기)
   | { type: "error"; message: string }
   | { type: "done"; usage?: { rounds: number; input_tokens: number; output_tokens: number; usd: number } }; // usage는 개발 환경에서만

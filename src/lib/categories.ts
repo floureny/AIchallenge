@@ -20,6 +20,7 @@ export const SOURCE_LABEL: Record<Source, string> = {
   seoul: "서울시 공공예약",
   opendata: "공공데이터",
   private: "민간",
+  local: "지자체 등록",
 };
 
 // 예약 버튼 문구 (원래 예약하는 곳으로 보낸다)

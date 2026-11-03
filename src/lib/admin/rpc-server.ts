@@ -27,6 +27,17 @@ export const ADMIN_FUNCTIONS = [
   "admin_sync_status",
   "link_check_queue",
   "link_check_save",
+  // 육아용품 모음터 (예시 데이터 모드 없이 항상 실제 DB)
+  "admin_baby_overview",
+  "admin_baby_donations",
+  "admin_baby_donation",
+  "admin_baby_decide",
+  "admin_baby_board",
+  "admin_baby_set_asset",
+  "admin_baby_rentals",
+  "admin_baby_rental_action",
+  "admin_baby_report",
+  "admin_baby_export",
 ] as const;
 export type AdminFunction = (typeof ADMIN_FUNCTIONS)[number];
 
@@ -35,7 +46,7 @@ export const isMockMode = () => process.env.ADMIN_DATA_MODE !== "db";
 export class AdminRpcError extends Error {}
 
 export async function adminRpc<T = unknown>(fn: AdminFunction, args: Record<string, unknown> = {}): Promise<T> {
-  if (isMockMode()) return mockRpc(fn, args) as T;
+  if (isMockMode() && !fn.startsWith("admin_baby_")) return mockRpc(fn, args) as T;
   const { data, error } = await serverSupabase.rpc(fn, { p_token: process.env.ADMIN_TOKEN, ...args });
   if (error) {
     // 입력값 검증 메시지(한글)는 그대로, 나머지는 일반 오류로

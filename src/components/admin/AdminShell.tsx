@@ -4,9 +4,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
-const NAV = [
+const NAV: { href: string; label: string; icon: string; group?: string }[] = [
   { href: "/admin", label: "대시보드", icon: "🏠" },
-  { href: "/admin/applications", label: "모음터 신청", icon: "📝" },
+  { href: "/admin/baby", label: "대여 현황판", icon: "👶", group: "육아용품 모음터" },
+  { href: "/admin/baby/donations", label: "기부 접수함", icon: "📥" },
+  { href: "/admin/baby/rentals", label: "대여 관리", icon: "🔁" },
+  { href: "/admin/baby/report", label: "수요·실적 리포트", icon: "📈" },
+  { href: "/admin/applications", label: "모음터 신청", icon: "📝", group: "서로서로 운영" },
   { href: "/admin/resources", label: "자원·갱신 관리", icon: "🗂️" },
   { href: "/admin/excel", label: "엑셀 가져오기·내보내기", icon: "📊" },
   { href: "/admin/reports", label: "검색 수요 리포트", icon: "🔎" },
@@ -17,10 +21,18 @@ const NAV = [
 ];
 
 function NavLinks({ pathname }: { pathname: string | null }) {
-  const active = (href: string) => pathname !== null && (href === "/admin" ? pathname === "/admin" : pathname.startsWith(href));
+  // 더 긴 주소가 맞으면 그쪽만 강조 (/admin/baby 와 /admin/baby/donations)
+  const active = (href: string) =>
+    pathname !== null &&
+    (href === "/admin" ? pathname === "/admin" : pathname === href || (pathname.startsWith(`${href}/`) && !NAV.some((n) => n.href !== href && n.href.startsWith(href) && pathname.startsWith(n.href))));
   return (
     <nav aria-label="관리자 메뉴" className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
-      {NAV.map((n) => (
+      {NAV.flatMap((n) => [
+        n.group ? (
+          <p key={`g-${n.group}`} className="hidden px-3 pb-0.5 pt-3 text-[11px] font-semibold text-gray-500 lg:block">
+            {n.group}
+          </p>
+        ) : null,
         <Link
           key={n.href}
           href={n.href}
@@ -31,8 +43,8 @@ function NavLinks({ pathname }: { pathname: string | null }) {
         >
           <span aria-hidden>{n.icon}</span>
           {n.label}
-        </Link>
-      ))}
+        </Link>,
+      ])}
     </nav>
   );
 }

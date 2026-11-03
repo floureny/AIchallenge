@@ -8,7 +8,7 @@ export type Category =
   | "education"
   | "other";
 
-export type Source = "eshare" | "seoul" | "opendata" | "private";
+export type Source = "eshare" | "seoul" | "opendata" | "private" | "local"; // local: 지자체가 직접 등록 (육아용품 모음터 등)
 
 export type Resource = {
   id: string;

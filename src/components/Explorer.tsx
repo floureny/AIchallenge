@@ -8,6 +8,7 @@ import { locateUser } from "@/lib/location";
 import { parseQuery, type ParsedQuery } from "@/lib/query-parser";
 import { countBySource, logSearch, PAGE_SIZE, searchNearbyExpanding, searchResources } from "@/lib/resources";
 import { getWeekSummaries, hasSlots, type WeekSummary } from "@/lib/slots";
+import { getBabyStock, isBabyItem, type BabyStock } from "@/lib/baby";
 import type { Category, Resource, SearchParams, UserLocation } from "@/lib/types";
 
 // Leaflet은 브라우저에서만 동작
@@ -50,6 +51,7 @@ export default function Explorer({
   const [locateFailed, setLocateFailed] = useState(false);
   const [radiusKm, setRadiusKm] = useState<number | null>(null);
   const [slotSummaries, setSlotSummaries] = useState<Map<string, WeekSummary> | null>(null); // null: 불러오는 중
+  const [babyStock, setBabyStock] = useState<Map<string, BabyStock> | null>(null);
 
   const run = useCallback(async (f: Filters, loc: UserLocation | null, queryText?: string) => {
     setStarted(true);
@@ -94,6 +96,14 @@ export default function Explorer({
         getWeekSummaries(slotIds)
           .then(setSlotSummaries)
           .catch(() => setSlotSummaries(new Map()));
+      }
+      // 육아용품 대여 현황도 한 번에
+      const babyIds = result.items.filter(isBabyItem).map((r) => r.id);
+      setBabyStock(babyIds.length ? null : new Map());
+      if (babyIds.length) {
+        getBabyStock(babyIds)
+          .then(setBabyStock)
+          .catch(() => setBabyStock(new Map()));
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "검색 중 오류가 발생했습니다.");
@@ -272,6 +282,7 @@ export default function Explorer({
       selected={selected?.id === r.id}
       onSelect={() => setSelected(selected?.id === r.id ? null : r)}
       slotSummary={slotSummaries ? (slotSummaries.get(r.id) ?? null) : undefined}
+      babyStock={babyStock ? (babyStock.get(r.id) ?? null) : undefined}
     />
   ));
 
@@ -335,14 +346,21 @@ export default function Explorer({
 
         {/* 필터 */}
         <div className="mx-auto mt-3 flex max-w-5xl items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible">
-          <button onClick={() => updateFilter({ category: undefined })} className={chip(!filters.category)}>
+          <button onClick={() => updateFilter({ category: undefined, keyword: undefined })} className={chip(!filters.category && !filters.keyword)}>
             전체
+          </button>
+          {/* 모음터에 기부된 육아용품 대여 (거점 × 품목) */}
+          <button
+            onClick={() => updateFilter({ category: "goods", keyword: "육아용품" })}
+            className={chip(filters.category === "goods" && filters.keyword === "육아용품")}
+          >
+            👶 육아용품
           </button>
           {CATEGORIES.filter((c) => c.value !== "other").map((c) => (
             <button
               key={c.value}
-              onClick={() => updateFilter({ category: c.value as Category })}
-              className={chip(filters.category === c.value)}
+              onClick={() => updateFilter({ category: c.value as Category, ...(filters.keyword === "육아용품" ? { keyword: undefined } : {}) })}
+              className={chip(filters.category === c.value && filters.keyword !== "육아용품")}
             >
               <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: c.color }} />
               {c.label}
