@@ -880,7 +880,7 @@ begin
     from a join public.resources b on a.source = 'seoul' and b.source = 'eshare' and b.ref_external_id = a.external_id
     where b.status <> 'hidden'
   ),
-  similar as (
+  similar_pairs as (
     select a.id as a_id, b.id as b_id,
            case when b.address = a.address then 'same_address' else 'near_similar' end as reason,
            b.sim, private.distance_m(a.lat, a.lng, b.lat, b.lng) as dist, (b.address = a.address) as same_addr
@@ -898,7 +898,7 @@ begin
   cand as (
     select a_id, b_id, reason, sim, dist from booking
     union all
-    select a_id, b_id, reason, sim, dist from similar
+    select a_id, b_id, reason, sim, dist from similar_pairs
     where (same_addr and sim >= 0.3) or (sim >= 0.5 and dist <= 300) or (sim >= 0.8 and dist <= 1000)
   ),
   ins as (
