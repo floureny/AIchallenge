@@ -7,6 +7,7 @@ import { CATEGORIES, categoryOf, SIDO_LIST } from "@/lib/categories";
 import { locateUser } from "@/lib/location";
 import { parseQuery, type ParsedQuery } from "@/lib/query-parser";
 import { countBySource, logSearch, PAGE_SIZE, searchNearbyExpanding, searchResources } from "@/lib/resources";
+import { getWeekSummaries, hasSlots, type WeekSummary } from "@/lib/slots";
 import type { Category, Resource, SearchParams, UserLocation } from "@/lib/types";
 
 // Leaflet은 브라우저에서만 동작
@@ -48,6 +49,7 @@ export default function Explorer({
   const [locating, setLocating] = useState(false);
   const [locateFailed, setLocateFailed] = useState(false);
   const [radiusKm, setRadiusKm] = useState<number | null>(null);
+  const [slotSummaries, setSlotSummaries] = useState<Map<string, WeekSummary> | null>(null); // null: 불러오는 중
 
   const run = useCallback(async (f: Filters, loc: UserLocation | null, queryText?: string) => {
     setStarted(true);
@@ -84,6 +86,15 @@ export default function Explorer({
       setItems(result.items);
       setTotal(result.total);
       setRadiusKm(result.radiusKm);
+
+      // 서울시 체육시설의 7일 예약 현황을 한 번에 (카드마다 따로 부르지 않게)
+      const slotIds = result.items.filter(hasSlots).map((r) => r.id);
+      setSlotSummaries(slotIds.length ? null : new Map());
+      if (slotIds.length) {
+        getWeekSummaries(slotIds)
+          .then(setSlotSummaries)
+          .catch(() => setSlotSummaries(new Map()));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "검색 중 오류가 발생했습니다.");
     } finally {
@@ -260,6 +271,7 @@ export default function Explorer({
       resource={r}
       selected={selected?.id === r.id}
       onSelect={() => setSelected(selected?.id === r.id ? null : r)}
+      slotSummary={slotSummaries ? (slotSummaries.get(r.id) ?? null) : undefined}
     />
   ));
 

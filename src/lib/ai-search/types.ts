@@ -16,6 +16,7 @@ export type Recommendation = {
   tip: string | null; // 예약 팁 (예: 이용일 30일 전부터 신청 가능)
   bookable: boolean | null; // 공유누리 '신청 가능' 표시 (null: 확인 불가)
   free: boolean | null;
+  slotDate: string | null; // 서울시 체육시설: 카드에 시간 막대로 보여 줄 날짜 (YYYY-MM-DD)
 };
 
 // 서버 → 브라우저 스트림 (한 줄에 JSON 하나)
@@ -23,5 +24,6 @@ export type AskEvent =
   | { type: "status"; text: string } // 진행 상황 (예: "송파구에서 풋살장 찾는 중")
   | { type: "text"; delta: string } // 답변 글자
   | { type: "cards"; items: Recommendation[] }
+  | { type: "followups"; items: string[] } // 이어서 물어볼 질문 예시 (누르면 바로 질문)
   | { type: "error"; message: string }
   | { type: "done"; usage?: { rounds: number; input_tokens: number; output_tokens: number; usd: number } }; // usage는 개발 환경에서만

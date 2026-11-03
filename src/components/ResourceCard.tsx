@@ -1,5 +1,7 @@
 import { applyStatusClass, bookingLabel, categoryOf, SOURCE_LABEL } from "@/lib/categories";
+import type { WeekSummary } from "@/lib/slots";
 import type { Resource } from "@/lib/types";
+import ReservationStatus from "./ReservationStatus";
 
 const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("ko-KR") : "-");
 const formatDateTime = (iso: string) =>
@@ -11,10 +13,12 @@ export default function ResourceCard({
   resource: r,
   selected,
   onSelect,
+  slotSummary,
 }: {
   resource: Resource;
   selected: boolean;
   onSelect: () => void;
+  slotSummary?: WeekSummary | null; // 목록이 한꺼번에 불러온 예약 현황 (undefined: 불러오는 중)
 }) {
   const cat = categoryOf(r.category);
   const details = [
@@ -73,6 +77,9 @@ export default function ResourceCard({
         {r.address}
         {r.address_detail && <span className="text-gray-400"> · {r.address_detail}</span>}
       </p>
+
+      {/* 모든 카드에 같은 자리: 서울시 체육시설은 시간대, 나머지는 '실시간 현황 미제공' */}
+      <ReservationStatus resource={r} summary={slotSummary} compact={!selected} external />
 
       {selected && (
         <div className="mt-3 space-y-2 border-t border-gray-100 pt-3 text-sm">

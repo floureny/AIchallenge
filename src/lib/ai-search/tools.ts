@@ -62,6 +62,47 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
     },
   },
   {
+    name: "find_open_slots",
+    description:
+      "서울시 공공서비스예약의 체육시설(풋살·축구·테니스·농구·배드민턴·족구·야구·탁구·체육관 등)에서 날짜·시간대별 빈 시간을 찾는다. " +
+      "빈 시간은 시연용 예시 데이터다. 시설마다 빈 칸이 가장 많은 예약 서비스 하나를 돌려준다. " +
+      "조건에 맞는 빈 시간이 없으면 도구가 스스로 한 단계만 넓혀 찾고(구 → 서울 전체, 하루 → 가까운 다른 날, 기간 → 비슷한 종목) expanded로 알려 준다. " +
+      "결과를 받은 뒤 다른 조건으로 다시 호출하지 않는다.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        date_from: { type: "string", description: "찾을 첫날 YYYY-MM-DD ([오늘 기준] 달력으로 계산). 날짜를 말하지 않았으면 오늘" },
+        date_to: { type: ["string", "null"], description: "마지막 날 YYYY-MM-DD. 하루만이면 null. 날짜를 말하지 않았으면 오늘+6일" },
+        sport: { type: "string", description: "종목 한 단어 (예: 풋살, 테니스, 농구, 배드민턴, 체육관)" },
+        sigungu: { type: ["string", "null"], description: "서울의 구 (예: 마포구). 서울 전체면 null" },
+        time_from: { type: ["string", "null"], description: "이 시각 이후 (HH:MM, 예: 저녁이면 18:00). 없으면 null" },
+        time_to: { type: ["string", "null"], description: "이 시각 이전 (HH:MM). 없으면 null" },
+      },
+      required: ["date_from", "date_to", "sport", "sigungu", "time_from", "time_to"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "suggest_followups",
+    description:
+      "사용자가 이어서 물어볼 만한 질문 예시를 화면에 버튼으로 보여 준다. 누르면 그대로 다음 질문이 된다. " +
+      "찾는 결과가 없거나 범위를 넓혀 찾았을 때 꼭 호출하고, 그 밖에는 필요할 때만. 답변 글을 쓰기 전에 호출한다.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        questions: {
+          type: "array",
+          items: { type: "string", description: "사용자 말투의 짧은 질문 (예: 일요일에는 빈 곳 있어?)" },
+          description: "2~3개",
+        },
+      },
+      required: ["questions"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "show_recommendations",
     description:
       "최종 추천 자원을 사용자 화면에 예약 버튼이 있는 카드로 보여 준다. 답변 글을 쓰기 전에 한 번 호출한다. " +
@@ -81,8 +122,12 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
                 type: ["string", "null"],
                 description: "예약 팁 한 줄 (예: 이용일 30일 전부터 신청 가능, 송파구민만 주말 이용). 정보가 없으면 null",
               },
+              slot_date: {
+                type: ["string", "null"],
+                description: "find_open_slots로 찾은 서울시 체육시설이면 카드에 시간 막대로 보여 줄 날짜 YYYY-MM-DD (빈 시간이 있는 날). 그 밖에는 null",
+              },
             },
-            required: ["id", "reason", "tip"],
+            required: ["id", "reason", "tip", "slot_date"],
             additionalProperties: false,
           },
         },
@@ -310,10 +355,152 @@ async function getResourceDetails({ ids }: { ids: string[] }, ctx: ToolContext) 
   });
 }
 
+// ---------- find_open_slots (서울시 체육시설 시간대, 예시 데이터) ----------
+
+type SlotInput = {
+  date_from: string;
+  date_to: string | null;
+  sport: string;
+  sigungu: string | null;
+  time_from: string | null;
+  time_to: string | null;
+};
+type SlotRow = {
+  resource_id: string;
+  place_key: string;
+  free_count: number;
+  total_count: number;
+  slots: { date: string; start: string; end: string; status: string; kind: string }[];
+};
+
+// 빈 시간이 없을 때 넓혀 볼 비슷한 종목
+const SIMILAR_SPORTS: Record<string, string> = {
+  풋살: "축구|다목적",
+  축구: "풋살|다목적|운동장",
+  테니스: "피클볼|배드민턴",
+  배드민턴: "체육관|탁구|피클볼",
+  농구: "체육관|다목적",
+  족구: "다목적|운동장",
+  야구: "다목적|운동장",
+  탁구: "체육관|배드민턴",
+  배구: "체육관|다목적",
+  체육관: "다목적|배드민턴|농구",
+};
+const WD = ["일", "월", "화", "수", "목", "금", "토"];
+const isDate = (s: string | null): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const isTime = (s: string | null): s is string => !!s && /^\d{1,2}:\d{2}$/.test(s);
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const kstDate = (offset = 0) => new Date(Date.now() + 9 * 3600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+const dateLabel = (date: string) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`;
+};
+// 정규식으로 넘기므로 글자·숫자·'|'만 남긴다
+const sportPattern = (s: string) => s.replace(/[^가-힣a-zA-Z0-9|]/g, "").replace(/(경기장|구장|장)$/, "") || null;
+
+async function querySlots(q: { from: string; to: string; pattern: string | null; sigungu: string | null; tf: string | null; tt: string | null }) {
+  const { data, error } = await serverSupabase.rpc("find_open_slots", {
+    p_from: q.from,
+    p_to: q.to,
+    p_class: q.pattern,
+    p_sigungu: q.sigungu,
+    p_time_from: q.tf,
+    p_time_to: q.tt,
+    p_limit: 8,
+  });
+  if (error) throw error;
+  return (data ?? []) as SlotRow[];
+}
+
+async function findOpenSlots(input: SlotInput, ctx: ToolContext) {
+  const today = kstDate();
+  const last = kstDate(13); // 예시 시간대는 오늘부터 14일치
+  const from = isDate(input.date_from) && input.date_from >= today && input.date_from <= last ? input.date_from : today;
+  const to = isDate(input.date_to) && input.date_to >= from ? (input.date_to > last ? last : input.date_to) : from;
+  const sport = sportPattern(input.sport ?? "");
+  const sigungu = input.sigungu?.trim() || null;
+  const tf = isTime(input.time_from) ? input.time_from : null;
+  const tt = isTime(input.time_to) ? input.time_to : null;
+  const period = from === to ? dateLabel(from) : `${dateLabel(from)}~${dateLabel(to)}`;
+
+  const base = { from, to, pattern: sport, sigungu, tf, tt };
+  ctx.emit({ type: "status", text: `${sigungu ?? "서울"}에서 ${period} ${input.sport} 빈 시간 찾는 중` });
+  let rows = await querySlots(base);
+  let expanded: { kind: "area" | "date" | "sport"; description: string } | null = null;
+
+  // 빈 시간이 없으면 딱 한 단계만 넓힌다: 구 → 서울 전체 / 하루 → 가까운 다른 날 / 기간 → 비슷한 종목
+  if (!rows.some((r) => r.free_count > 0)) {
+    let wider: typeof base | null = null;
+    if (sigungu) {
+      wider = { ...base, sigungu: null };
+      expanded = { kind: "area", description: `${sigungu}에 빈 시간이 없어 서울 전체로 넓혀 찾았어요` };
+    } else if (from === to) {
+      const dow = new Date(`${from}T00:00:00Z`).getUTCDay();
+      let other = dow === 6 ? addDays(from, 1) : dow === 0 ? addDays(from, -1) : addDays(from, 1);
+      if (other < today || other > last) other = addDays(from, -1);
+      wider = { ...base, from: other, to: other };
+      expanded = { kind: "date", description: `${dateLabel(from)}에 빈 시간이 없어 ${dateLabel(other)}로 찾았어요` };
+    } else if (sport && SIMILAR_SPORTS[sport]) {
+      wider = { ...base, pattern: SIMILAR_SPORTS[sport] };
+      expanded = { kind: "sport", description: `${input.sport} 빈 시간이 없어 비슷한 종목(${SIMILAR_SPORTS[sport].replaceAll("|", "·")})으로 찾았어요` };
+    }
+    if (wider) {
+      ctx.emit({ type: "status", text: expanded!.description.replace("찾았어요", "찾는 중") });
+      rows = await querySlots(wider);
+    } else {
+      expanded = null;
+    }
+  }
+
+  const open = rows.filter((r) => r.free_count > 0);
+  const resources = await loadResources(open.map((r) => r.resource_id), ctx);
+  const byId = new Map(resources.map((r) => [r.id, r]));
+
+  return {
+    data_kind: "sample",
+    note: "빈 시간은 시연용 예시 데이터다. 답변에 이 점을 한 번 밝히고, 실제 빈자리는 예약 페이지에서 확인하라고 안내할 것.",
+    searched: { period, sport: input.sport, area: sigungu ?? "서울 전체", time: tf || tt ? `${tf ?? ""}~${tt ?? ""}` : "하루 전체" },
+    expanded,
+    full_places: rows.length - open.length, // 운영은 하지만 빈 시간이 하나도 없는 시설 수
+    places: open.flatMap((row) => {
+      const r = byId.get(row.resource_id);
+      if (!r) return [];
+      // 날짜별 빈 시간 (붙어 있는 칸은 합쳐서)
+      const byDate: Record<string, string[]> = {};
+      for (const s of row.slots) {
+        if (s.status !== "available") continue;
+        const key = s.date;
+        const list = (byDate[key] ??= []);
+        const end = s.end === "00:00" ? "24:00" : s.end;
+        const prev = list.at(-1);
+        if (prev && prev.endsWith(`–${s.start}`)) list[list.length - 1] = `${prev.split("–")[0]}–${end}`;
+        else list.push(`${s.start}–${end}`);
+      }
+      const dates = Object.keys(byDate).sort();
+      return [
+        {
+          id: r.id,
+          place: row.place_key,
+          name: r.name,
+          sigungu: r.sigungu,
+          address: r.address,
+          fee: r.fee,
+          apply_status: r.apply_status,
+          open_hours: r.open_hours,
+          free_slots: row.free_count,
+          total_slots: row.total_count,
+          first_free_date: dates[0] ?? null, // show_recommendations의 slot_date로 쓰기 좋은 날
+          free_by_date: Object.fromEntries(dates.map((d) => [dateLabel(d), byDate[d]])),
+        },
+      ];
+    }),
+  };
+}
+
 // ---------- show_recommendations ----------
 
 async function showRecommendations(
-  { items }: { items: { id: string; reason: string; tip: string | null }[] },
+  { items }: { items: { id: string; reason: string; tip: string | null; slot_date: string | null }[] },
   ctx: ToolContext,
 ) {
   const picked = items.slice(0, 5);
@@ -334,6 +521,7 @@ async function showRecommendations(
         tip: item.tip,
         bookable: d ? d.usePsblYn === "Y" : resource.bookable,
         free: d ? d.freeYn === "Y" : resource.is_free,
+        slotDate: item.slot_date && /^\d{4}-\d{2}-\d{2}$/.test(item.slot_date) ? item.slot_date : null,
       },
     ];
   });
@@ -349,6 +537,16 @@ export async function runTool(name: string, input: unknown, ctx: ToolContext): P
       return getResourceDetails(input as { ids: string[] }, ctx);
     case "show_recommendations":
       return showRecommendations(input as Parameters<typeof showRecommendations>[0], ctx);
+    case "find_open_slots":
+      return findOpenSlots(input as SlotInput, ctx);
+    case "suggest_followups": {
+      const questions = ((input as { questions: string[] }).questions ?? [])
+        .map((q) => q.trim().slice(0, 40))
+        .filter(Boolean)
+        .slice(0, 3);
+      ctx.emit({ type: "followups", items: questions });
+      return { shown: questions.length };
+    }
     default:
       throw new Error(`알 수 없는 도구: ${name}`);
   }

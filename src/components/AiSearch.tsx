@@ -6,6 +6,7 @@ import { applyStatusClass, bookingLabel, categoryOf, SOURCE_LABEL } from "@/lib/
 import { locateUser } from "@/lib/location";
 import type { AskEvent, AskRequest, AskTurn, Recommendation } from "@/lib/ai-search/types";
 import type { UserLocation } from "@/lib/types";
+import ReservationStatus from "./ReservationStatus";
 
 const EXAMPLES = [
   "이번 주 토요일에 풋살 할 수 있는 곳 알려줘",
@@ -21,6 +22,7 @@ type Exchange = {
   statuses: string[];
   answer: string;
   cards: Recommendation[];
+  followups: string[]; // AI가 제안한 이어서 물어볼 질문
   error: string | null;
   done: boolean;
 };
@@ -41,7 +43,7 @@ export default function AiSearch({ initialQuery }: { initialQuery?: string }) {
     async (question: string, previous: Exchange[]) => {
       const index = previous.length;
       setText("");
-      setExchanges([...previous, { question, statuses: [], answer: "", cards: [], error: null, done: false }]);
+      setExchanges([...previous, { question, statuses: [], answer: "", cards: [], followups: [], error: null, done: false }]);
 
       // 질문에 지역이 없을 때 쓸 위치 (처음 한 번만 요청)
       locationRef.current ??= locateUser();
@@ -86,6 +88,7 @@ export default function AiSearch({ initialQuery }: { initialQuery?: string }) {
             if (event.type === "status") update(index, (e) => ({ statuses: [...e.statuses, event.text] }));
             else if (event.type === "text") update(index, (e) => ({ answer: e.answer + event.delta }));
             else if (event.type === "cards") update(index, () => ({ cards: event.items }));
+            else if (event.type === "followups") update(index, () => ({ followups: event.items }));
             else if (event.type === "error") update(index, () => ({ error: event.message }));
           }
         }
@@ -244,23 +247,30 @@ function ExchangeView({
               ))}
             </ol>
             <p className="mt-3 text-xs text-gray-500">
-              ⓘ 날짜·시간별로 남은 자리는 예약 페이지에서 확인돼요. &lsquo;신청 가능&rsquo;은 공유누리에서 방금 확인한 상태예요.
+              ⓘ 날짜·시간별로 남은 자리는 예약 페이지에서 확인돼요. &lsquo;신청 가능&rsquo;은 공유누리에서 방금 확인한 상태예요. 서울시 체육시설의
+              시간대는 시연용 예시 데이터예요.
             </p>
           </div>
         )}
       </div>
 
       {isLast && e.done && !e.error && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {FOLLOW_UPS.map((q) => (
-            <button
-              key={q}
-              onClick={() => onFollowUp(q)}
-              className="rounded-full border border-gray-300 bg-white px-3 py-1 text-sm text-gray-600 hover:border-primary-400 hover:text-primary-700"
-            >
-              {q}
-            </button>
-          ))}
+        <div className="mt-3">
+          {e.followups.length > 0 && <p className="mb-1.5 text-xs font-semibold text-gray-600">이렇게 이어서 물어보세요</p>}
+          <div className="flex flex-wrap gap-2">
+            {(e.followups.length ? e.followups : FOLLOW_UPS).map((q) => (
+              <button
+                key={q}
+                onClick={() => onFollowUp(q)}
+                className={`rounded-full border px-3 py-1 text-sm hover:border-primary-400 hover:text-primary-700 ${
+                  e.followups.length ? "border-primary-300 bg-primary-50 font-medium text-primary-800" : "border-gray-300 bg-white text-gray-600"
+                }`}
+              >
+                {e.followups.length ? "↳ " : ""}
+                {q}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </li>
@@ -339,6 +349,9 @@ function RecommendationCard({ rank, item }: { rank: number; item: Recommendation
           {r.address && <p className="mt-0.5 text-sm text-gray-500">{r.address}</p>}
           <p className="mt-2 text-sm text-gray-800">{item.reason}</p>
           {item.tip && <p className="mt-1 text-sm text-amber-800">💡 {item.tip}</p>}
+
+          {/* 나눔터 카드와 같은 '예약 현황' 칸 */}
+          <ReservationStatus resource={r} focusDate={item.slotDate} />
 
           <div className="mt-3 flex flex-wrap gap-2">
             {r.booking_url ? (
