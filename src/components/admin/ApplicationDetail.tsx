@@ -81,7 +81,7 @@ export default function ApplicationDetail({ id }: { id: string }) {
       title={s.name}
       desc={`접수번호 ${s.receipt_no} · 접수 ${formatDateTime(s.created_at)}`}
       action={
-        <Link href="/admin/gather?group=org" className={smallBtn}>
+        <Link href="/admin/gather?kind=org" className={smallBtn}>
           ← 목록
         </Link>
       }

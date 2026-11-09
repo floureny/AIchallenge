@@ -116,7 +116,7 @@ export default function DonationForm() {
           setError(null);
           try {
             const c = captchaRef.current;
-            // 육아용품 대여 품목은 기부로, 그 밖의 품목은 개인 물품으로 접수한다
+            // 대여 품목(typeCode가 있는 품목, 모든 분류)은 기부로, 그 밖의 품목은 개인 물품으로 접수한다
             const target = item.typeCode
               ? { url: "/api/baby/donate", fields: { item_type: item.typeCode } }
               : { url: "/api/baby/goods", fields: { category: categoryCode, item_name: item.custom ? customItem : item.name } };

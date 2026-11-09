@@ -1,11 +1,13 @@
 "use client";
 
-// 모음터 통합 접수함: 기관 자원 등록 · 육아용품 기부 · 개인 물품을 한 목록에서 분류·단계별로 본다.
-// 처리할 건(진행 중)은 오래된 순으로 먼저. 줄을 누르면 접수 경로에 맞는 상세·처리 화면으로 간다.
+// 모음터 접수함: 주민 화면과 같은 분류(중분류 공간·물품·교육·강좌 → 소분류)와 단계로 걸러 처리한다.
+// 분류는 주소(?mid=goods&sub=baby)로 정해져 왼쪽 메뉴와 같이 움직인다. 처리할 건은 오래된 순으로 먼저.
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { formatDay, useAdminData } from "@/lib/admin/client";
-import { detailHref, GATHER_GROUPS, groupOf, itemLabel, KIND_LABEL, STEP_TABS, stepBadge, type GatherRow, type GatherSummary } from "@/lib/admin/gather";
+import { detailHref, KIND_LABEL, MID_OPERATIONS, MIDS, STEP_TABS, stepBadge, taxonOf, type GatherRow, type GatherSummary } from "@/lib/admin/gather";
+import type { GroupKey } from "@/lib/taxonomy";
 import { inputCls, Pagination } from "../../ui";
 import { AdminPage, Card, Empty, ErrorBox, Loading, Segmented } from "../ui";
 
@@ -20,59 +22,124 @@ export function DemoBadge() {
   );
 }
 
-function initial(key: string) {
-  return new URLSearchParams(window.location.search).get(key) ?? "";
+// 예전 주소(?group=baby, ?group=org 등)를 새 분류로
+function legacy(params: URLSearchParams): { mid?: GroupKey; sub?: string; kind?: string } {
+  const g = params.get("group");
+  if (!g) return {};
+  if (g === "org") return { kind: "org" };
+  return { mid: "goods", sub: g };
 }
 
 export default function GatherInbox() {
-  const [group, setGroup] = useState(() => initial("group"));
-  const [kind] = useState(() => initial("kind")); // 예전 주소(기부 접수함 등)에서 넘어온 경우
-  const [step, setStep] = useState(() => initial("step"));
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const old = legacy(new URLSearchParams(params.toString()));
+  const mid = ((params.get("mid") as GroupKey | null) ?? old.mid ?? "") as GroupKey | "";
+  const sub = params.get("sub") ?? old.sub ?? "";
+  const kind = params.get("kind") ?? old.kind ?? "";
+  const step = params.get("step") ?? "";
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [prevKey, setPrevKey] = useState(params.toString());
+  if (prevKey !== params.toString()) {
+    setPrevKey(params.toString());
+    setPage(1); // 분류·단계가 바뀌면 첫 쪽부터
+  }
 
-  const summary = useAdminData<GatherSummary>("admin_gather_summary", { p_group: group || null }, []);
+  // 주소를 바꿔 거른다 (왼쪽 메뉴·뒤로 가기와 같이 움직인다)
+  const go = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(params.toString());
+    next.delete("group");
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    router.replace(`${pathname}${next.size ? `?${next}` : ""}`);
+  };
+
+  const summary = useAdminData<GatherSummary>("admin_gather_summary", { p_mid: mid || null, p_sub: sub || null }, []);
   const { data, error, loading, reload } = useAdminData<GatherRow[]>(
     "admin_gather_inbox",
-    { p_group: group || null, p_kind: kind || null, p_step: step || null, p_q: query || null, p_page: page, p_size: SIZE },
+    { p_mid: mid || null, p_sub: sub || null, p_kind: kind || null, p_step: step || null, p_q: query || null, p_page: page, p_size: SIZE },
     [],
   );
   const total = data?.[0]?.total ?? 0;
   const s = summary.data;
   const tabCount = (v: string) =>
     !s ? null : v === "" ? s.total : v === "stale" ? s.stale : v === "rejected" ? s.rejected : v === "expired" ? s.expired : (s.by_step[v] ?? 0);
+  const group = mid ? MIDS.find((g) => g.key === mid) : undefined;
+  const here = taxonOf(mid, sub);
+  const ops = mid ? MID_OPERATIONS[mid]?.map((o) => ({ ...o, href: sub ? `${o.href}?sub=${sub}` : o.href })) : undefined;
+  const badge = (n: number | undefined) => (s && n ? <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800" title="처리할 건">{n}</span> : null);
 
   return (
     <AdminPage
-      title="모음터 접수함"
-      desc="개인 물품·육아용품 기부·기관 자원 등록을 한곳에서 처리해요. 단계는 주민 화면과 같은 신청 → 접수 → 검수 → 승인 → 등록·표출이에요."
+      title={mid ? `모음터 접수함 · ${here.path}` : "모음터 접수함"}
+      desc="물품·공간·교육·강좌 등록을 주민 화면과 같은 분류로 처리해요. 단계는 신청 → 접수 → 검수 → 승인 → 등록·표출이에요."
     >
-      {/* 분류: 모음터 등록 화면과 같은 분류 */}
-      <div role="radiogroup" aria-label="분류" className="flex flex-wrap gap-2">
-        {[{ value: "", label: "전체 품목", icon: "🗂️" }, ...GATHER_GROUPS].map((g) => {
-          const n = g.value === "" ? Object.values(s?.by_group ?? {}).reduce((a, b) => a + b, 0) : (s?.by_group[g.value] ?? 0);
-          const on = group === g.value;
-          return (
-            <button
-              key={g.value}
-              role="radio"
-              aria-checked={on}
-              onClick={() => {
-                setGroup(g.value);
-                setPage(1);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm ${
-                on ? "border-primary-500 bg-primary-50 font-semibold text-primary-800" : "border-gray-300 bg-white text-gray-700 hover:border-gray-400"
-              }`}
-            >
-              <span aria-hidden>{g.icon}</span>
-              {g.label}
-              {s && n > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800" title="처리할 건">{n}</span>}
-            </button>
-          );
-        })}
+      {/* 중분류 탭 → 소분류 칩 (주민 화면과 같은 분류) */}
+      <div>
+        <div role="tablist" aria-label="중분류" className="flex gap-1 overflow-x-auto border-b border-gray-200">
+          {[{ key: "", label: "전체", icon: "🗂️" }, ...MIDS].map((g) => {
+            const on = mid === g.key;
+            const n = g.key ? s?.by_mid[g.key] : Object.values(s?.by_mid ?? {}).reduce((a, b) => a + b, 0);
+            return (
+              <button
+                key={g.label}
+                role="tab"
+                aria-selected={on}
+                onClick={() => go({ mid: g.key || null, sub: null, kind: null })}
+                className={`flex shrink-0 items-center gap-1.5 border-b-[3px] px-4 py-2 text-sm font-semibold ${on ? "border-primary-500 text-primary-700" : "border-transparent text-gray-600 hover:text-gray-900"}`}
+              >
+                <span aria-hidden>{g.icon}</span> {g.label} {badge(n)}
+              </button>
+            );
+          })}
+        </div>
+        {group && group.items.length > 1 && (
+          <div role="radiogroup" aria-label="소분류" className="mt-2 flex flex-wrap gap-2">
+            {[{ key: "", label: `${group.label} 전체`, icon: group.icon }, ...group.items].map((i) => {
+              const on = sub === i.key;
+              return (
+                <button
+                  key={i.key || "all"}
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => go({ sub: i.key || null, kind: null })}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm ${
+                    on ? "border-primary-500 bg-primary-50 font-semibold text-primary-800" : "border-gray-300 bg-white text-gray-700 hover:border-gray-400"
+                  }`}
+                >
+                  <span aria-hidden>{i.icon}</span>
+                  {i.label}
+                  {i.key && badge(s?.by_sub[`${group.key}:${i.key}`])}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
+
+      {/* 중분류에 따로 있는 운영 화면 (물품의 대여 운영, 고른 소분류를 그대로 넘긴다) */}
+      {ops && (
+        <section aria-label={`${here.path} 운영`} className="rounded-2xl border border-primary-200 bg-primary-50/50 p-4">
+          <p className="text-sm font-semibold text-gray-900">
+            <span aria-hidden>{here.icon}</span> {here.path} 대여 운영
+          </p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {ops.map((o) => (
+              <Link key={o.href} href={o.href} className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm hover:border-primary-400">
+                <span className="font-semibold text-gray-900">
+                  <span aria-hidden>{o.icon}</span> {o.label}
+                </span>
+                <span className="block text-xs text-gray-500">{o.desc}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -83,10 +150,7 @@ export default function GatherInbox() {
               const n = tabCount(t.value);
               return { value: t.value, label: n === null ? t.label : `${t.label} ${n}` };
             })}
-            onChange={(v) => {
-              setStep(v);
-              setPage(1);
-            }}
+            onChange={(v) => go({ step: v || null })}
           />
           <form
             onSubmit={(e) => {
@@ -104,9 +168,9 @@ export default function GatherInbox() {
         {kind && (
           <p className="mt-3 text-sm text-gray-600">
             접수 경로: <b>{KIND_LABEL[kind as keyof typeof KIND_LABEL] ?? kind}</b>만 보는 중 ·{" "}
-            <Link href="/admin/gather" className="text-primary-700 hover:underline">
+            <button type="button" onClick={() => go({ kind: null })} className="text-primary-700 hover:underline">
               전체 보기
-            </Link>
+            </button>
           </p>
         )}
         <p className="mt-3 text-sm text-gray-600">
@@ -148,7 +212,7 @@ export default function GatherInbox() {
                         </span>
                       </td>
                       <td className="text-center text-gray-700">
-                        <span aria-hidden>{groupOf(r.grp).icon}</span> {itemLabel(r)}
+                        <span aria-hidden>{taxonOf(r.mid, r.sub).icon}</span> {taxonOf(r.mid, r.sub).path}
                       </td>
                       <td className="truncate text-center text-gray-600">{r.who}</td>
                       <td className="truncate text-center text-gray-600">{r.place ?? "-"}</td>

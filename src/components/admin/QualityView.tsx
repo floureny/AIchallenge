@@ -7,7 +7,85 @@ import type { AdminSource, QualityReport } from "@/lib/admin/types";
 import { ColumnChart, HBarChart } from "./charts";
 import { AdminPage, Card, ErrorBox, Loading, selectCls, smallBtn, StatTile } from "./ui";
 
-const FIELD_NOTE = "필수 항목 10개: 주소, 좌표, 운영기관, 연락처, 운영시간, 요금, 이용대상, 신청방법(예약 주소 또는 신청 방법), 설명, 사진";
+// 품질 점수 = 아래 10개 항목 중 채워진 항목 × 10점 (DB resources.quality, 0013)
+const FIELDS: [string, string][] = [
+  ["주소", "어디인지 알 수 없어요"],
+  ["좌표", "지도·'내 주변' 검색에 안 나와요"],
+  ["운영기관", "누가 운영하는지 알 수 없어요"],
+  ["연락처", "문의할 곳이 없어요"],
+  ["운영시간", "언제 쓸 수 있는지 알 수 없어요"],
+  ["요금 (또는 무료 여부)", "비용을 알 수 없어요"],
+  ["이용대상", "누가 쓸 수 있는지 알 수 없어요"],
+  ["신청방법 (예약 주소 또는 신청 방법)", "신청할 길이 없어요"],
+  ["설명", "AI 검색이 답할 근거가 없어요"],
+  ["사진", "카드에 이미지가 없어요"],
+];
+
+// 화면 맨 위 설명란: 점수의 뜻·읽는 법·출처별로 점수가 다른 이유
+function QualityGuide() {
+  return (
+    <details className="rounded-2xl border border-primary-100 bg-primary-50/40 p-4 text-sm text-gray-700 open:bg-white">
+      <summary className="cursor-pointer font-semibold text-gray-900">ℹ️ 데이터 품질이란? (점수 계산·읽는 법)</summary>
+      <div className="mt-3 grid gap-5 lg:grid-cols-2">
+        <section>
+          <h3 className="font-bold text-gray-900">무엇을 보나요</h3>
+          <p className="mt-1">
+            나눔터 자원마다 <b>주민에게 필요한 정보가 얼마나 채워져 있는지</b>를 점수로 봐요. 아래 10개 항목이 채워져 있으면 항목마다 10점, 100점 만점이에요. 비어 있는 자원을 찾아 보완하는 데 써요.
+          </p>
+          <table className="mt-2 w-full text-xs">
+            <caption className="sr-only">품질 점수 항목</caption>
+            <thead>
+              <tr className="border-b border-gray-300 text-left text-gray-600">
+                <th scope="col" className="py-1 font-semibold">
+                  항목 (각 10점)
+                </th>
+                <th scope="col" className="py-1 font-semibold">
+                  비어 있으면
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {FIELDS.map(([f, why]) => (
+                <tr key={f} className="border-b border-gray-100">
+                  <td className="py-1 pr-2 font-medium text-gray-900">{f}</td>
+                  <td className="py-1 text-gray-600">{why}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        <section className="space-y-3">
+          <div>
+            <h3 className="font-bold text-gray-900">화면 읽는 법</h3>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              <li>
+                <b>지역별 평균</b> — 시·도 평균을 전국 평균(세로선)과 비교해요. 시·도를 누르면 시·군·구별로 봐요.
+              </li>
+              <li>
+                <b>항목별 채움률</b> — 어떤 항목이 가장 많이 비어 있는지 봐요. 30% 미만은 빨간색이에요.
+              </li>
+              <li>
+                <b>출처별 평균</b> — 공유누리·서울시·공공데이터·민간을 비교해요. 오른쪽 위에서 출처를 골라 좁혀 볼 수 있어요.
+              </li>
+              <li>
+                <b>50% 미만 자원</b> — 누르면 자원·갱신 관리에서 해당 자원을 바로 고칠 수 있어요.
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3 className="font-bold text-gray-900">공유누리 점수가 낮은 이유</h3>
+            <p className="mt-1">
+              정보가 원래 없어서가 아니라, 동기화가 공유누리 <b>목록 API</b>만 받아 와 이름·주소·좌표·예약 주소·사진만 저장하기 때문이에요. 요금·운영시간·이용대상·설명은 <b>상세 정보 API</b>에 있어요. AI 검색은 추천할 때 상세 정보를 그때그때 불러와 보완하지만, 나눔터 카드와 이 화면에는 빈칸으로 나와요.
+            </p>
+          </div>
+          <p className="text-xs text-gray-500">점수는 자원 정보가 바뀔 때마다 DB에서 자동으로 다시 계산돼요.</p>
+        </section>
+      </div>
+    </details>
+  );
+}
+
+const FIELD_NOTE = "필수 항목 10개 기준 (자세한 설명은 아래 ℹ️)";
 
 export default function QualityView() {
   const [sido, setSido] = useState<string | null>(null);
@@ -30,6 +108,7 @@ export default function QualityView() {
         </select>
       }
     >
+      <QualityGuide />
       {error && <ErrorBox message={error} onRetry={reload} />}
       {!q && !error && <Loading />}
       {q && (

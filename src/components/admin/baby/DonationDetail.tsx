@@ -39,7 +39,8 @@ type Detail = Row & {
   asset: { asset_no: string; status: string; rental_count: number } | null;
 };
 
-const CHECK_LABEL: Record<string, string> = { parts: "부품", frame: "프레임·잠금", wheels: "바퀴·벨트", fabric: "천·쿠션", washed: "세척·소독" };
+// 작업자 검수 항목: 육아용품(부품·프레임·바퀴·천·소독), 그 밖의 물품(구성품·작동·오염·세척) — 기록된 항목만 보여 준다
+const CHECK_LABEL: Record<string, string> = { parts: "부품·구성품", frame: "프레임·잠금", wheels: "바퀴·벨트", fabric: "천·쿠션", working: "작동·사용", clean: "오염·파손 없음", washed: "세척·소독" };
 
 // 기부 한 건: 작업자 검수 결과를 보고 담당자가 최종 승인(대여 물품 편입)하거나 불합격 처리한다
 export default function DonationDetail({ id, onDone }: { id: string; onDone: () => void }) {
@@ -116,6 +117,7 @@ export default function DonationDetail({ id, onDone }: { id: string; onDone: () 
           </p>
           <p className="mt-1 text-xs text-gray-700">
             {Object.entries(CHECK_LABEL)
+              .filter(([k]) => k in insp.checklist)
               .map(([k, l]) => `${insp.checklist[k] ? "✓" : "✕"} ${l}`)
               .join("  ")}
           </p>

@@ -1,20 +1,21 @@
 "use client";
 
-// 육아용품 리포트: 찾았지만 없었던 수요(부족 품목) · 현장 작업 실적(공공일자리) · 많이 쓰인 물품 · 공유누리 내보내기
+// 물품 대여 리포트(분류별): 찾았지만 없었던 수요(부족 품목) · 현장 작업 실적(공공일자리) · 많이 쓰인 물품 · 공유누리 내보내기
 import { useState } from "react";
 import { adminCall, useAdminData } from "@/lib/admin/client";
 import { WORK_TASK } from "@/lib/baby";
 import { kstToday } from "@/lib/slots";
 import { HBarChart, LineChart } from "../charts";
 import { AdminPage, Card, ErrorBox, Loading, Segmented, smallBtn, StatTile } from "../ui";
+import GoodsSubFilter, { subLabel, useGoodsSub } from "./GoodsSubFilter";
 
 type Report = {
-  demand: { item: string; area: string; total: number; unmet: number; not_held: number }[];
-  demand_questions: { question: string; matched: boolean; available: number | null; at: string }[];
+  demand: { item: string; category: string; area: string; total: number; unmet: number; not_held: number }[];
+  demand_questions: { question: string; matched: boolean; available: number | null; at: string; category: string }[];
   work: { worker: string; task: string; n: number }[];
   work_daily: { day: string; n: number }[];
   donations: { total: number; passed: number; rejected: number; in_progress: number };
-  top_assets: { asset_no: string; item: string; depot: string; rental_count: number; donated: boolean }[];
+  top_assets: { asset_no: string; item: string; category: string; depot: string; rental_count: number; donated: boolean }[];
 };
 
 const TASKS = ["receive", "inspect", "sanitize", "return_check", "handover"];
@@ -28,7 +29,12 @@ async function downloadXlsx(rows: Record<string, unknown>[], sheet: string, file
 
 export default function BabyReport() {
   const [days, setDays] = useState<"7" | "30" | "90">("30");
-  const { data: r, error, reload } = useAdminData<Report>("admin_baby_report", { p_days: Number(days) }, []);
+  const { data: raw, error, reload } = useAdminData<Report>("admin_baby_report", { p_days: Number(days) }, []);
+  const [sub, setSub] = useGoodsSub();
+  // 소분류로 거른다 (현장 작업 실적은 분류와 무관하게 전체)
+  const r = raw && sub
+    ? { ...raw, demand: raw.demand.filter((d) => d.category === sub), demand_questions: raw.demand_questions.filter((q) => q.category === sub), top_assets: raw.top_assets.filter((a) => a.category === sub) }
+    : raw;
   const [exporting, setExporting] = useState(false);
 
   const workers = r ? [...new Set(r.work.map((w) => w.worker))].sort() : [];
@@ -47,10 +53,12 @@ export default function BabyReport() {
 
   return (
     <AdminPage
-      title="육아용품 수요·실적 리포트"
+      crumbs={[{ label: "모음터", href: "/admin/gather" }, { label: "물품", href: "/admin/gather?mid=goods" }]}
+      title={sub ? `물품 수요·실적 리포트 · ${subLabel(sub)}` : "물품 수요·실적 리포트"}
       desc="AI 검색·나눔터에서 찾았지만 없었던 품목은 구입·배치·기탁 안내의 근거가 되고, 현장 작업 기록은 공공일자리 실적 보고로 내보낼 수 있어요."
       action={<Segmented label="기간" value={days} options={[{ value: "7", label: "7일" }, { value: "30", label: "30일" }, { value: "90", label: "90일" }]} onChange={setDays} />}
     >
+      <GoodsSubFilter value={sub} onChange={setSub} />
       {error && <ErrorBox message={error} onRetry={reload} />}
       {!r && !error && <Loading />}
       {r && (
@@ -98,7 +106,7 @@ export default function BabyReport() {
                   downloadXlsx(
                     workers.map((w) => ({ 작업자: w, ...Object.fromEntries(TASKS.map((t) => [WORK_TASK[t], cell(w, t)])), 합계: TASKS.reduce((s, t) => s + cell(w, t), 0) })),
                     "작업실적",
-                    `육아용품_작업실적_${days}일.xlsx`,
+                    `물품대여_작업실적_${days}일.xlsx`,
                   )
                 }
                 className={smallBtn}
@@ -163,7 +171,7 @@ export default function BabyReport() {
                   setExporting(true);
                   try {
                     const rows = await adminCall<Record<string, unknown>[]>("admin_baby_export");
-                    await downloadXlsx(rows, "공유누리등록", `공유누리_육아용품_${new Date().toISOString().slice(0, 10)}.xlsx`);
+                    await downloadXlsx(rows, "공유누리등록", `공유누리_물품대여${sub ? `_${subLabel(sub)}` : ""}_${new Date().toISOString().slice(0, 10)}.xlsx`);
                   } finally {
                     setExporting(false);
                   }

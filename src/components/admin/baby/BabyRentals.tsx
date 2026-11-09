@@ -5,6 +5,7 @@ import { useState } from "react";
 import { adminCall, useAdminData } from "@/lib/admin/client";
 import { fmtDay, RENTAL_STATUS, type RentalStatus } from "@/lib/baby";
 import { AdminPage, Card, Empty, ErrorBox, Loading, Segmented, smallBtn } from "../ui";
+import GoodsSubFilter, { subLabel, useGoodsSub } from "./GoodsSubFilter";
 
 type Row = {
   id: string;
@@ -13,6 +14,7 @@ type Row = {
   asset_no: string;
   item: string;
   icon: string;
+  category: string;
   depot: string;
   start_date: string;
   due_date: string;
@@ -34,7 +36,11 @@ const TABS = [
 
 export default function BabyRentals() {
   const [tab, setTab] = useState<(typeof TABS)[number]["value"]>(() => (new URLSearchParams(window.location.search).get("status") as "overdue") ?? "");
-  const { data, error, reload } = useAdminData<Row[]>("admin_baby_rentals", { p_status: tab || null }, []);
+  const { data: all, error, reload } = useAdminData<Row[]>("admin_baby_rentals", { p_status: tab || null }, []);
+  const [sub, setSub] = useGoodsSub();
+  const data = all && sub ? all.filter((r) => r.category === sub) : all;
+  const subCounts: Record<string, number> = {};
+  for (const r of all ?? []) subCounts[r.category] = (subCounts[r.category] ?? 0) + 1;
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const act = async (r: Row, action: "handover" | "return" | "extend" | "cancel", ok: string) => {
@@ -48,7 +54,8 @@ export default function BabyRentals() {
   };
 
   return (
-    <AdminPage title="육아용품 대여 관리" desc="현장 작업자 화면에서 처리한 내용도 여기 함께 나와요. 반납된 물품은 '소독중'을 거쳐 다시 대여 가능해져요.">
+    <AdminPage crumbs={[{ label: "모음터", href: "/admin/gather" }, { label: "물품", href: "/admin/gather?mid=goods" }]} title={sub ? `물품 대여 관리 · ${subLabel(sub)}` : "물품 대여 관리"} desc="현장 작업자 화면에서 처리한 내용도 여기 함께 나와요. 반납된 물품은 '소독중'을 거쳐 다시 대여 가능해져요.">
+      <GoodsSubFilter value={sub} onChange={setSub} counts={all ? subCounts : undefined} />
       <Segmented label="상태" value={tab} options={[...TABS]} onChange={setTab} />
       {msg && <p className={`rounded-lg p-3 text-sm ${msg.ok ? "bg-success-50 text-success-700" : "bg-danger-50 text-danger-700"}`}>{msg.text}</p>}
       {error && <ErrorBox message={error} onRetry={reload} />}

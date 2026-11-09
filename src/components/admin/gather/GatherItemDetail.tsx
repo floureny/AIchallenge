@@ -16,7 +16,7 @@ export default function GatherItemDetail() {
   if (kind === "org") return <ApplicationDetail id={id} />;
 
   const back = (
-    <Link href={`/admin/gather?group=${kind === "donation" ? "baby" : ""}`} className={smallBtn}>
+    <Link href={kind === "donation" ? "/admin/gather?mid=goods&sub=baby" : "/admin/gather?mid=goods"} className={smallBtn}>
       ← 접수함
     </Link>
   );

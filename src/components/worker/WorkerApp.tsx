@@ -2,7 +2,7 @@
 
 // 현장 작업자 화면 (기획안 Ⅹ-3): 큰 글씨·큰 버튼·번호(QR) 입력 중심. 개인정보는 보이지 않는다.
 // 모음터 분류(육아용품·의류·도서·공구·캠핑·기타)별로 할 일을 나눠 본다.
-// 육아용품 기부: 반입 확인 → 검수·세척·소독(체크리스트·리콜 조회) → 담당자 승인 요청 / 대여 물품 전달 / 반납 확인 / 소독 완료
+// 기부(대여 품목, 모든 분류): 반입 확인 → 검수·세척·소독(체크리스트, 육아용품은 리콜 조회) → 담당자 승인 요청 / 대여 물품 전달 / 반납 확인 / 소독 완료
 // 개인 물품: 반입 확인 → 검수(구성품·작동·오염·세척) → 담당자 승인 요청
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtDay } from "@/lib/baby";
@@ -16,6 +16,7 @@ type Lookup =
       item: string;
       item_type: string;
       icon: string;
+      category?: string;
       needs_check: boolean;
       accept_note: string;
       model: string | null;
@@ -275,9 +276,9 @@ function TodayBoard({ today, grp, setGrp, onPick }: { today: Today; grp: string;
         items={inspect.map((x) => ({ code: x.code, label: `${taskIcon(x)} ${x.item}${x.needs_check ? " (담당자 확인 필수)" : ""}`, sub: `${x.depot}${demoTag(x)}` }))}
         onPick={onPick}
       />
-      <TaskList title="🧼 소독 중 (육아용품 대여)" items={sanitize.map((x) => ({ code: x.code, label: `${taskIcon(x)} ${x.item}`, sub: `${x.depot}${demoTag(x)}` }))} onPick={onPick} />
+      <TaskList title="🧼 소독 중 (대여 물품)" items={sanitize.map((x) => ({ code: x.code, label: `${taskIcon(x)} ${x.item}`, sub: `${x.depot}${demoTag(x)}` }))} onPick={onPick} />
       <TaskList
-        title="🤝 수령 대기 (육아용품 대여)"
+        title="🤝 수령 대기 (대여)"
         items={handover.map((x) => ({ code: x.code, label: `${taskIcon(x)} ${x.item} · ${x.asset_no}`, sub: `${x.depot} · ${fmtDay(x.start_date)} 수령${demoTag(x)}` }))}
         onPick={onPick}
       />
@@ -350,7 +351,9 @@ function DonationTask({ d, busy, act }: { d: Extract<Lookup, { kind: "donation" 
       .catch(() => setRecall([]));
   }, [d.receipt_no, d.status, d.item_type, d.model]);
 
-  const allOk = CHECKS.every(([k]) => checks[k]) && recall !== null && recall.length === 0;
+  const isBaby = (d.category ?? "baby") === "baby";
+  const checkList = isBaby ? CHECKS : GOODS_CHECKS;
+  const allOk = checkList.every(([k]) => checks[k]) && recall !== null && recall.length === 0;
 
   return (
     <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
@@ -399,7 +402,7 @@ function DonationTask({ d, busy, act }: { d: Extract<Lookup, { kind: "donation" 
             )}
           </div>
           <div className="space-y-2">
-            {CHECKS.map(([k, label]) => (
+            {checkList.map(([k, label]) => (
               <button
                 key={k}
                 type="button"

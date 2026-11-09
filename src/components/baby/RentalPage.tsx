@@ -1,6 +1,6 @@
 "use client";
 
-// 나눔터 › 육아용품 대여 신청. 기획안 Ⅵ: 검색은 익명, 신청할 때만 본인인증(가상) + 자격 확인 동의(가상).
+// 나눔터 › 물품 대여 신청 (육아용품·의류·도서·공구·캠핑·기타 대여 품목 공통). 기획안 Ⅵ: 검색은 익명, 신청할 때만 본인인증(가상) + 자격 확인 동의(가상).
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -56,7 +56,7 @@ export default function RentalPage() {
   return (
     <main className="flex-1 bg-gray-50 px-4 py-6 md:px-6">
       <div className="mx-auto max-w-3xl">
-        <Breadcrumb items={[{ href: "/", label: "홈" }, { href: "/share?category=goods&sub=baby", label: "나눔터" }, { label: "육아용품 대여 신청" }]} />
+        <Breadcrumb items={[{ href: "/", label: "홈" }, { href: "/share?group=goods", label: "나눔터" }, { label: `${type?.name ?? "물품"} 대여 신청` }]} />
 
         {done ? (
           <div className="mt-4 rounded-2xl border border-primary-200 bg-white p-6">
@@ -233,8 +233,8 @@ function RentalLookup({ initial }: { initial: string }) {
   return (
     <main className="flex-1 bg-gray-50 px-4 py-6 md:px-6">
       <div className="mx-auto max-w-2xl">
-        <Breadcrumb items={[{ href: "/", label: "홈" }, { href: "/share?category=goods&sub=baby", label: "나눔터" }, { label: "대여 조회" }]} />
-        <h1 className="mt-4 text-xl font-bold text-gray-900">육아용품 대여 조회</h1>
+        <Breadcrumb items={[{ href: "/", label: "홈" }, { href: "/my", label: "내 신청·이용" }, { label: "대여 신청 조회" }]} />
+        <h1 className="mt-4 text-xl font-bold text-gray-900">물품 대여 조회</h1>
         <form
           onSubmit={(e) => {
             e.preventDefault();

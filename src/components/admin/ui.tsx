@@ -3,11 +3,39 @@ import Link from "next/link";
 import { APP_STATUS, LINK_STATE } from "@/lib/admin/client";
 import type { ApplicationStatus, LinkState } from "@/lib/admin/types";
 
-export function AdminPage({ title, desc, action, children }: { title: string; desc?: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function AdminPage({
+  title,
+  desc,
+  action,
+  crumbs,
+  children,
+}: {
+  title: string;
+  desc?: string;
+  action?: React.ReactNode;
+  crumbs?: { label: string; href?: string }[];
+  children: React.ReactNode;
+}) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
+          {crumbs && (
+            <nav aria-label="위치" className="mb-1 flex flex-wrap items-center gap-1 text-xs text-gray-500">
+              {crumbs.map((c, i) => (
+                <span key={c.label} className="flex items-center gap-1">
+                  {i > 0 && <span aria-hidden>›</span>}
+                  {c.href ? (
+                    <a href={c.href} className="hover:text-primary-700 hover:underline">
+                      {c.label}
+                    </a>
+                  ) : (
+                    <span>{c.label}</span>
+                  )}
+                </span>
+              ))}
+            </nav>
+          )}
           <h1 className="text-xl font-bold text-gray-900 md:text-2xl">{title}</h1>
           {desc && <p className="mt-1 text-sm text-gray-600">{desc}</p>}
         </div>

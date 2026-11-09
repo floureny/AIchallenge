@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { relative, useAdminData } from "@/lib/admin/client";
-import { detailHref, groupOf, stepBadge, type GatherSummary } from "@/lib/admin/gather";
+import { detailHref, stepBadge, taxonOf, type GatherSummary } from "@/lib/admin/gather";
 import type { DashboardData } from "@/lib/admin/types";
 import { HBarChart } from "./charts";
 import ResourceOverview from "./ResourceOverview";
@@ -43,7 +43,7 @@ export default function AdminDashboard() {
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium text-gray-900">{a.title}</span>
                             <span className="block text-xs text-gray-500">
-                              {groupOf(a.grp).icon} {groupOf(a.grp).label} · {a.who}
+                              {taxonOf(a.mid, a.sub).icon} {taxonOf(a.mid, a.sub).path} · {a.who}
                             </span>
                           </span>
                           <span className="shrink-0 text-sm font-semibold text-danger-700 tabular-nums">{a.idle_days}일째</span>

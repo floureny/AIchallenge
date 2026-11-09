@@ -6,6 +6,7 @@ import { useState } from "react";
 import { adminCall, useAdminData } from "@/lib/admin/client";
 import { ASSET_STATUS, fmtDay, type AssetStatus } from "@/lib/baby";
 import { AdminPage, Card, ErrorBox, Loading, StatTile } from "../ui";
+import GoodsSubFilter, { subLabel, useGoodsSub } from "./GoodsSubFilter";
 
 type Overview = {
   donations: Record<string, number>;
@@ -25,7 +26,7 @@ type Asset = {
   note: string | null;
   rental: { rental_no: string; status: string; start_date: string; due_date: string } | null;
 };
-type Board = { depot_id: string; depot: string; org: string; address: string; items: { item_type: string; item: string; icon: string; assets: Asset[] }[] }[];
+type Board = { depot_id: string; depot: string; org: string; address: string; items: { item_type: string; item: string; icon: string; category: string; assets: Asset[] }[] }[];
 
 const MANUAL: AssetStatus[] = ["available", "sanitizing", "inspecting", "retired"];
 
@@ -51,14 +52,24 @@ export default function BabyBoard() {
   };
 
   const o = ov.data;
+  const [sub, setSub] = useGoodsSub();
+  // 소분류로 거른 거점·품목 (품목이 없는 거점은 뺀다)
+  const boardData = board.data
+    ?.map((d) => ({ ...d, items: d.items.filter((it) => !sub || it.category === sub) }))
+    .filter((d) => d.items.length > 0);
+  const assets = (boardData ?? []).flatMap((d) => d.items.flatMap((it) => it.assets));
+  const countOf = (...st: AssetStatus[]) => (board.data ? assets.filter((a) => st.includes(a.status)).length : null);
+  const subCounts: Record<string, number> = {};
+  for (const d of board.data ?? []) for (const it of d.items) subCounts[it.category] = (subCounts[it.category] ?? 0) + it.assets.filter((a) => a.status !== "retired").length;
   return (
     <AdminPage
-      title="육아용품 대여 현황판"
-      desc="거점마다 보유한 대여 물품이 지금 어떤 상태인지 한눈에 봐요. 수기 대장 대신 여기서 바꾸면 나눔터·AI 검색에 바로 반영돼요. (시연용 가상 데이터, 거점은 가칭)"
+      crumbs={[{ label: "모음터", href: "/admin/gather" }, { label: "물품", href: "/admin/gather?mid=goods" }]}
+      title={sub ? `물품 대여 현황판 · ${subLabel(sub)}` : "물품 대여 현황판"}
+      desc="거점마다 보유한 대여 물품(육아용품·의류·도서·공구·캠핑·기타)이 지금 어떤 상태인지 한눈에 봐요. 수기 대장 대신 여기서 바꾸면 나눔터·AI 검색에 바로 반영돼요. (시연용 가상 데이터, 거점은 가칭)"
       action={
         <div className="flex gap-2">
-          <Link href="/admin/gather?group=baby" className="rounded-lg bg-primary-500 px-3 py-2 text-sm font-semibold text-white">
-            모음터 접수함 · 육아용품 {o?.donations.awaiting_approval ? `· 승인 대기 ${o.donations.awaiting_approval}` : ""}
+          <Link href={`/admin/gather?mid=goods${sub ? `&sub=${sub}` : ""}`} className="rounded-lg bg-primary-500 px-3 py-2 text-sm font-semibold text-white">
+            물품 접수 {o?.donations.awaiting_approval ? `· 기부 승인 대기 ${o.donations.awaiting_approval}` : ""}
           </Link>
           <Link href="/worker" target="_blank" className="rounded-lg border border-gray-400 bg-white px-3 py-2 text-sm">
             작업자 화면 ↗
@@ -66,12 +77,13 @@ export default function BabyBoard() {
         </div>
       }
     >
+      <GoodsSubFilter value={sub} onChange={setSub} counts={board.data ? subCounts : undefined} />
       {ov.error && <ErrorBox message={ov.error} onRetry={ov.reload} />}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-        <StatTile label="대여 가능" value={o?.assets.available} unit="점" tone="good" />
-        <StatTile label="대여·예약 중" value={o ? (o.assets.rented ?? 0) + (o.assets.reserved ?? 0) : null} unit="점" />
-        <StatTile label="소독·검수 중" value={o ? (o.assets.sanitizing ?? 0) + (o.assets.inspecting ?? 0) : null} unit="점" />
-        <StatTile label="반납 지연" value={o?.overdue} unit="건" href="/admin/baby/rentals?status=overdue" tone={o?.overdue ? "alert" : "default"} />
+        <StatTile label="대여 가능" value={countOf("available")} unit="점" tone="good" />
+        <StatTile label="대여·예약 중" value={countOf("rented", "reserved")} unit="점" />
+        <StatTile label="소독·검수 중" value={countOf("sanitizing", "inspecting")} unit="점" />
+        <StatTile label="반납 지연 (물품 전체)" value={o?.overdue} unit="건" href="/admin/baby/rentals?status=overdue" tone={o?.overdue ? "alert" : "default"} />
         <StatTile label="오늘 현장 작업" value={o?.work_today} unit="건" href="/admin/baby/report" />
       </div>
 
@@ -89,7 +101,7 @@ export default function BabyBoard() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
-        {board.data?.map((d) => (
+        {boardData?.map((d) => (
           <Card key={d.depot_id} title={d.depot} desc={`${d.org} · ${d.address}`}>
             <ul className="space-y-3">
               {d.items.map((it) => {
