@@ -128,12 +128,16 @@ try {
       for (const id of byId.keys()) seen.add(id);
       const rows = [...byId.values()];
 
-      const { error } = await supabase.rpc("sync_eshare_batch", {
-        p_token: SYNC_TOKEN,
-        p_rows: rows,
-        p_overwrite: target.overwrite,
-      });
-      if (error) throw new Error(`DB 저장 실패: ${error.message}`);
+      // 50건씩 저장 (검색 표·품질 점수 계산이 함께 돌아 한 번에 많이 보내면 공개 키 3초 제한에 걸린다), 시간 초과는 3번까지 다시
+      for (let i = 0; i < rows.length; i += 50) {
+        const chunk = rows.slice(i, i + 50);
+        for (let attempt = 1; ; attempt++) {
+          const { error } = await supabase.rpc("sync_eshare_batch", { p_token: SYNC_TOKEN, p_rows: chunk, p_overwrite: target.overwrite });
+          if (!error) break;
+          if (error.code !== "57014" || attempt >= 3) throw new Error(`DB 저장 실패: ${error.message}`);
+          await new Promise((r) => setTimeout(r, 2000 * attempt));
+        }
+      }
       done += rows.length;
       upserted += rows.length;
       process.stdout.write(`\r  ${done}/${first.resultCount}`);
@@ -147,9 +151,19 @@ try {
 
   // 전체 동기화를 끝까지 마쳤을 때만: 이번 목록에 없던 공유누리 자원 숨김 (삭제·종료된 자원)
   if (!only && complete) {
-    const { data, error } = await supabase.rpc("sync_eshare_prune", { p_token: SYNC_TOKEN, p_started_at: startedAt, p_seen: seen.size });
-    if (error) throw new Error(`숨김 처리 실패: ${error.message}`);
-    console.log(data.skipped ? `[정리] 건너뜀 — ${data.reason} (받음 ${data.seen}, 기존 ${data.existing})` : `[정리] 공유누리 목록에서 빠진 ${data.hidden}건 숨김 (받음 ${data.seen}, 기존 ${data.existing})`);
+    // 한 번에 2,000건씩 (많이 숨기면 3초 제한에 걸린다), 더 숨길 게 없을 때까지
+    let hidden = 0;
+    for (;;) {
+      const { data, error } = await supabase.rpc("sync_eshare_prune", { p_token: SYNC_TOKEN, p_started_at: startedAt, p_seen: seen.size, p_limit: 2000 });
+      if (error) throw new Error(`숨김 처리 실패: ${error.message}`);
+      if (data.skipped) {
+        console.log(`[정리] 건너뜀 — ${data.reason} (받음 ${data.seen})`);
+        break;
+      }
+      hidden += data.hidden;
+      if (data.hidden === 0) break;
+    }
+    console.log(`[정리] 공유누리 목록에서 빠진 ${hidden}건 숨김 (이번에 받은 자원 ${seen.size}건)`);
   }
 } catch (err) {
   await logSyncRun(supabase, { source: "eshare", startedAt, upserted, status: "failed", error: err, note: only ? `일부만: ${only}` : null });
