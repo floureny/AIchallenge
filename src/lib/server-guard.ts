@@ -7,6 +7,14 @@ export const serverSupabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
 );
 
+// 관리자 화면 전용: 대시보드·데이터 품질·중복 찾기처럼 5.9만 건을 집계하는 함수는
+// 캐시가 식은 첫 요청에서 공개 키(anon)의 3초 제한을 넘긴다. 서버만 아는 관리 키(service_role, 8초)로 부른다.
+// 관리 키가 없으면(로컬 등) 공개 키로 부른다. 관리자 함수는 어느 쪽이든 관리자 토큰(p_token)을 직접 확인한다.
+const adminKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+export const adminSupabase = adminKey
+  ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, adminKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  : serverSupabase;
+
 export function clientIpHash(h: Headers) {
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
   return hashIp(ip);

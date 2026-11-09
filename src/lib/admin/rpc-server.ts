@@ -1,7 +1,7 @@
 // 관리자 DB 함수 호출 (서버 전용). 화면은 /api/admin/rpc를 거쳐서만 부른다.
 // ADMIN_DATA_MODE=db 이면 Supabase의 admin_* 함수를, 아니면 예시 데이터(mock)를 쓴다.
 // (관리자 DB 마이그레이션 0011·0012를 적용하기 전까지는 예시 데이터로 화면을 검수한다)
-import { serverSupabase } from "../server-guard";
+import { adminSupabase } from "../server-guard";
 import { mockRpc } from "./mock";
 
 export const ADMIN_FUNCTIONS = [
@@ -61,7 +61,7 @@ export class AdminRpcError extends Error {}
 
 export async function adminRpc<T = unknown>(fn: AdminFunction, args: Record<string, unknown> = {}): Promise<T> {
   if (isMockMode() && !isLiveFunction(fn)) return mockRpc(fn, args) as T;
-  const { data, error } = await serverSupabase.rpc(fn, { p_token: process.env.ADMIN_TOKEN, ...args });
+  const { data, error } = await adminSupabase.rpc(fn, { p_token: process.env.ADMIN_TOKEN, ...args });
   if (error) {
     // 입력값 검증 메시지(한글)는 그대로, 나머지는 일반 오류로
     throw new AdminRpcError(/[가-힣]/.test(error.message) ? error.message : `처리 중 오류가 발생했어요. (${error.code ?? "DB"})`);
