@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { categoryOf } from "@/lib/categories";
 import { formatDate } from "@/lib/format";
-import { getSubmission, STATUS_STEPS, type SubmissionDetail } from "@/lib/gather";
+import { getSubmission, submissionStep, type SubmissionDetail } from "@/lib/gather";
 import ComingSoon from "../ComingSoon";
 import { PhotoGallery } from "../PhotoUploader";
 import { Breadcrumb, secondaryBtn } from "../ui";
 import { StatusBadge } from "./GatherBoard";
+import StepsProgress from "./StepsProgress";
 
 // 모음터: 신청 상세 (연락처는 승인·표출 후 나눔터에서 공개)
 export default function GatherDetail({ id }: { id: string }) {
@@ -22,7 +23,6 @@ export default function GatherDetail({ id }: { id: string }) {
   if (!item) return <main className="flex-1 p-10 text-center text-gray-400">불러오는 중…</main>;
 
   const cat = categoryOf(item.category);
-  const stepIdx = STATUS_STEPS.findIndex((s) => s.value === item.status);
   const rows: [string, string | number | null][] = [
     ["주소", [item.address, item.address_detail].filter(Boolean).join(" · ")],
     [item.category === "parking" ? "개방 주차면수" : "수량", item.capacity],
@@ -57,16 +57,9 @@ export default function GatherDetail({ id }: { id: string }) {
               반려되었어요{item.review_note ? `: ${item.review_note}` : "."}
             </p>
           ) : (
-            <ol className="mt-4 grid grid-cols-4 gap-1.5 text-center text-xs sm:text-sm">
-              {STATUS_STEPS.map((s, i) => (
-                <li
-                  key={s.value}
-                  className={`rounded-lg py-2 ${i <= stepIdx ? "bg-primary-500 font-semibold text-white" : "bg-gray-100 text-gray-500"}`}
-                >
-                  {i + 1}. {s.label}
-                </li>
-              ))}
-            </ol>
+            <div className="mt-4">
+              <StepsProgress current={submissionStep(item.status)} />
+            </div>
           )}
 
           {item.photos.length > 0 && (

@@ -61,8 +61,8 @@ export const ADMIN_SOURCE_LABEL: Record<AdminSource, string> = {
 };
 
 export const APP_STATUS: Record<ApplicationStatus, { label: string; cls: string }> = {
-  submitted: { label: "신청", cls: "bg-gray-100 text-gray-700" },
-  reviewing: { label: "검토중", cls: "bg-secondary-50 text-secondary-700" },
+  submitted: { label: "접수", cls: "bg-gray-100 text-gray-700" },
+  reviewing: { label: "검수중", cls: "bg-secondary-50 text-secondary-700" },
   approved: { label: "승인", cls: "bg-primary-50 text-primary-700" },
   published: { label: "등록완료", cls: "bg-success-50 text-success-700" },
   rejected: { label: "반려", cls: "bg-danger-50 text-danger-700" },

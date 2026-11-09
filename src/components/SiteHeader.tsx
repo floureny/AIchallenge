@@ -7,9 +7,9 @@ import { TRADE_ENABLED } from "@/lib/features";
 
 const NAV = [
   { href: "/", label: "홈" },
-  { href: "/ask", label: "AI 검색", hint: "물어보고 예약까지" },
   { href: "/share", label: "나눔터", hint: "공유자원 찾기" },
   { href: "/gather", label: "모음터", hint: "기부·자원 등록" },
+  { href: "/search", label: "통합검색", hint: "키워드로 한 번에" },
   ...(TRADE_ENABLED ? [{ href: "/trade", label: "바꿈터", hint: "나눔·교환" }] : []),
 ];
 

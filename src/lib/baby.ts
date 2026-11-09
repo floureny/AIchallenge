@@ -22,12 +22,9 @@ export type Notice = { message: string; at: string };
 // 나눔터 카드 중 육아용품 대여(거점 × 품목)인지
 export const isBabyItem = (r: Pick<Resource, "source" | "external_id">) => r.source === "local" && !!r.external_id?.startsWith("baby-");
 
-export const DONATION_STEPS: { value: DonationStatus; label: string; desc: string }[] = [
-  { value: "submitted", label: "기부 접수", desc: "기부 의사가 접수됐어요" },
-  { value: "received", label: "거점 반입", desc: "물품이 거점에 들어왔어요" },
-  { value: "awaiting_approval", label: "검수·소독", desc: "현장 작업자가 확인하고 소독했어요" },
-  { value: "passed", label: "대여 물품 등록", desc: "담당자 최종 승인 → 이웃이 빌려 쓸 수 있어요" },
-];
+// 기부 상태 → 등록 절차 칸 (신청·접수·검수·승인·등록·표출). 불합격·만료는 칸 대신 안내를 보여 준다
+const DONATION_STEP: Record<DonationStatus, number> = { submitted: 0, received: 1, inspecting: 2, awaiting_approval: 3, passed: 4, rejected: 0, expired: 0 };
+export const donationStep = (status: DonationStatus) => DONATION_STEP[status];
 
 export const DONATION_STATUS: Record<DonationStatus, { label: string; cls: string }> = {
   submitted: { label: "반입 대기", cls: "bg-gray-100 text-gray-700" },

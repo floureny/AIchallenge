@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { formatDay, relative, useAdminData } from "@/lib/admin/client";
+import { relative, useAdminData } from "@/lib/admin/client";
+import { detailHref, groupOf, stepBadge, type GatherSummary } from "@/lib/admin/gather";
 import type { DashboardData } from "@/lib/admin/types";
 import { HBarChart } from "./charts";
-import { AdminPage, AppStatusBadge, Card, ErrorBox, Loading, StatTile } from "./ui";
+import ResourceOverview from "./ResourceOverview";
+import { AdminPage, Card, ErrorBox, Loading, StatTile } from "./ui";
 
-// 관리자 첫 화면: 처리할 일 → 검색 수요 → 데이터 상태
+// 관리자 첫 화면: 모음터 처리할 일 → 검색 수요 → 데이터 상태 → 공유자원 현황(예전 홈 화면 아래쪽)
 export default function AdminDashboard() {
   const { data: d, error, reload } = useAdminData<DashboardData>("admin_dashboard", {}, []);
-  const count = (status: string) => d?.applications.filter((a) => a.status === status).reduce((t, a) => t + a.n, 0) ?? 0;
+  // 모음터 접수(개인 물품·육아용품 기부·기관 등록)는 항상 실제 DB
+  const { data: g } = useAdminData<GatherSummary>("admin_gather_summary", {}, []);
+  const step = (i: number) => g?.by_step[String(i)] ?? 0;
 
   return (
     <AdminPage title="대시보드" desc="오늘 처리할 일과 서로서로 데이터 상태를 한눈에 봐요.">
@@ -18,32 +22,35 @@ export default function AdminDashboard() {
       {d && (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <StatTile label="처리 대기 신청" value={count("submitted") + count("reviewing")} unit="건" note={`신청 ${count("submitted")} · 검토중 ${count("reviewing")}`} href="/admin/applications" tone={count("submitted") + count("reviewing") ? "warn" : "default"} />
-            <StatTile label="방치된 신청" value={d.stale_applications.length} unit="건" note="7일 넘게 처리 없음" href="/admin/applications?stale=1" tone={d.stale_applications.length ? "alert" : "good"} />
-            <StatTile label="승인 후 등록 대기" value={count("approved")} unit="건" note="나눔터 표출 전" href="/admin/applications?status=approved" />
+            <StatTile label="처리할 모음터 접수" value={g?.active ?? 0} unit="건" note={`신청 ${step(0)} · 접수 ${step(1)} · 검수 ${step(2)}`} href="/admin/gather" tone={g?.active ? "warn" : "default"} />
+            <StatTile label="방치된 접수" value={g?.stale ?? 0} unit="건" note="7일 넘게 처리 없음" href="/admin/gather?step=stale" tone={g?.stale ? "alert" : "good"} />
+            <StatTile label="승인 후 등록 대기" value={step(3)} unit="건" note="나눔터 표출 전" href="/admin/gather?step=3" />
             <StatTile label="이번 주 검색" value={d.searches.week} unit="회" note={`오늘 ${d.searches.today.toLocaleString()} · AI 질문 ${d.searches.ai_week.toLocaleString()}`} href="/admin/reports" />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card title="방치된 신청" desc="신청·검토중 상태로 7일 넘게 처리가 없어요. 오래된 순이에요." action={<Link href="/admin/applications" className="text-sm text-primary-600 hover:underline">전체 →</Link>}>
-              {d.stale_applications.length === 0 ? (
-                <p className="py-6 text-center text-sm text-success-700">✓ 방치된 신청이 없어요.</p>
+            <Card title="방치된 접수" desc="7일 넘게 처리가 없는 모음터 접수예요. 오래된 순이에요." action={<Link href="/admin/gather?step=stale" className="text-sm text-primary-600 hover:underline">전체 →</Link>}>
+              {!g?.oldest_stale.length ? (
+                <p className="py-6 text-center text-sm text-success-700">✓ 방치된 접수가 없어요.</p>
               ) : (
                 <ul className="divide-y divide-gray-100">
-                  {d.stale_applications.map((a) => (
-                    <li key={a.id}>
-                      <Link href={`/admin/applications/${a.id}`} className="flex items-center gap-3 py-2.5 hover:bg-gray-50">
-                        <AppStatusBadge status={a.status} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-medium text-gray-900">{a.title}</span>
-                          <span className="block text-xs text-gray-500">
-                            {a.org} · 접수 {formatDay(a.created_at)}
+                  {g.oldest_stale.map((a) => {
+                    const b = stepBadge({ step: a.step, state: "active" });
+                    return (
+                      <li key={`${a.kind}-${a.id}`}>
+                        <Link href={detailHref(a)} className="flex items-center gap-3 py-2.5 hover:bg-gray-50">
+                          <span className={`shrink-0 rounded px-2 py-0.5 text-xs font-semibold ${b.cls}`}>{b.label}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-gray-900">{a.title}</span>
+                            <span className="block text-xs text-gray-500">
+                              {groupOf(a.grp).icon} {groupOf(a.grp).label} · {a.who}
+                            </span>
                           </span>
-                        </span>
-                        <span className="shrink-0 text-sm font-semibold text-danger-700 tabular-nums">{a.idle_days}일째</span>
-                      </Link>
-                    </li>
-                  ))}
+                          <span className="shrink-0 text-sm font-semibold text-danger-700 tabular-nums">{a.idle_days}일째</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </Card>
@@ -111,6 +118,7 @@ export default function AdminDashboard() {
           </div>
         </>
       )}
+      <ResourceOverview />
     </AdminPage>
   );
 }

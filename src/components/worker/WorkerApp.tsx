@@ -1,9 +1,12 @@
 "use client";
 
 // 현장 작업자 화면 (기획안 Ⅹ-3): 큰 글씨·큰 버튼·번호(QR) 입력 중심. 개인정보는 보이지 않는다.
-// 반입 확인 → 검수·세척·소독(체크리스트·리콜 조회) → 담당자 승인 요청 / 대여 물품 전달 / 반납 확인 / 소독 완료
+// 모음터 분류(육아용품·의류·도서·공구·캠핑·기타)별로 할 일을 나눠 본다.
+// 육아용품 기부: 반입 확인 → 검수·세척·소독(체크리스트·리콜 조회) → 담당자 승인 요청 / 대여 물품 전달 / 반납 확인 / 소독 완료
+// 개인 물품: 반입 확인 → 검수(구성품·작동·오염·세척) → 담당자 승인 요청
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fmtDay } from "@/lib/baby";
+import { PERSONAL_CATEGORIES } from "@/lib/personal-items";
 import { photoUrl } from "@/lib/photos";
 
 type Lookup =
@@ -26,6 +29,25 @@ type Lookup =
       status: string;
       expires_at: string;
       last_inspection: { result: string; worker: string } | null;
+      is_demo?: boolean;
+    }
+  | {
+      kind: "goods";
+      receipt_no: string;
+      category: string;
+      item: string;
+      model: string | null;
+      made_year: number | null;
+      condition: string;
+      description: string | null;
+      photos: string[];
+      delivery: "dropoff" | "pickup";
+      depot: string;
+      pickup_time: string | null;
+      status: string;
+      expires_at: string;
+      inspection: { worker: string; result: "pass" | "fail"; note: string | null } | null;
+      is_demo?: boolean;
     }
   | {
       kind: "asset";
@@ -40,14 +62,29 @@ type Lookup =
       rental: { rental_no: string; status: string; start_date: string; due_date: string } | null;
     };
 
+// 할 일 한 줄. grp는 모음터 분류(baby·clothes·books·tools·camping·other), 개인 물품은 icon이 없어 분류 아이콘을 쓴다
+type Task = { code: string; grp: string; item: string; icon: string | null; depot: string; is_demo?: boolean };
 type Today = {
   mine_today: number;
-  to_receive: { code: string; item: string; icon: string; depot: string; delivery: string }[];
-  to_inspect: { code: string; item: string; icon: string; depot: string; needs_check: boolean }[];
-  to_sanitize: { code: string; item: string; icon: string; depot: string }[];
-  to_handover: { code: string; asset_no: string; item: string; icon: string; depot: string; start_date: string }[];
+  to_receive: (Task & { delivery: string })[];
+  to_inspect: (Task & { needs_check: boolean })[];
+  to_sanitize: Task[];
+  to_handover: (Task & { asset_no: string; start_date: string })[];
+  awaiting: Record<string, number>; // 분류별 담당자 승인 대기
   awaiting_approval: number;
 };
+
+const categoryOf = (grp: string) => PERSONAL_CATEGORIES.find((c) => c.code === grp);
+const taskIcon = (t: Task) => t.icon ?? categoryOf(t.grp)?.icon ?? "📦";
+const demoTag = (t: { is_demo?: boolean }) => (t.is_demo ? " · 🧪시연" : "");
+
+// 개인 물품 검수 항목 (관리자 상세 화면과 같은 키)
+const GOODS_CHECKS = [
+  ["parts", "구성품이 모두 있어요"],
+  ["working", "작동·사용에 문제가 없어요"],
+  ["clean", "오염·냄새·파손이 없어요"],
+  ["washed", "세척·정리를 마쳤어요"],
+] as const;
 
 const CHECKS = [
   ["parts", "부품이 모두 있어요"],
@@ -78,6 +115,7 @@ export default function WorkerApp() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [scan, setScan] = useState(false);
+  const [grp, setGrp] = useState(""); // 분류 칩 ("" = 전체)
 
   const refreshToday = useCallback(() => call<Today>("worker_today").then(setToday).catch(() => {}), []);
 
@@ -126,7 +164,7 @@ export default function WorkerApp() {
       <div className="mx-auto max-w-xl space-y-4 text-lg">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-sm text-gray-500">육아용품 모음터 · 현장 작업</p>
+            <p className="text-sm text-gray-500">모음터 · 현장 작업</p>
             <h1 className="text-2xl font-bold text-gray-900">{worker} 님</h1>
           </div>
           <div className="text-right">
@@ -175,18 +213,11 @@ export default function WorkerApp() {
 
         {item === null && <p className="rounded-2xl bg-white p-5 text-center text-gray-600">번호를 찾을 수 없어요. 다시 확인해 주세요.</p>}
         {item && item.kind === "donation" && <DonationTask d={item} busy={busy} act={act} />}
+        {item && item.kind === "goods" && <GoodsTask g={item} busy={busy} act={act} />}
         {item && item.kind === "asset" && <AssetTask a={item} busy={busy} act={act} />}
 
-        {/* 오늘 할 일 */}
-        {today && (
-          <section className="space-y-3">
-            <TaskList title="📦 반입 대기" items={today.to_receive.map((x) => ({ code: x.code, label: `${x.icon} ${x.item}`, sub: `${x.depot} · ${x.delivery === "pickup" ? "방문 수거" : "직접 반입"}` }))} onPick={open} />
-            <TaskList title="🔍 검수 대기" items={today.to_inspect.map((x) => ({ code: x.code, label: `${x.icon} ${x.item}${x.needs_check ? " (담당자 확인 필수)" : ""}`, sub: x.depot }))} onPick={open} />
-            <TaskList title="🧼 소독 중" items={today.to_sanitize.map((x) => ({ code: x.code, label: `${x.icon} ${x.item}`, sub: x.depot }))} onPick={open} />
-            <TaskList title="🤝 수령 대기 (대여)" items={today.to_handover.map((x) => ({ code: x.code, label: `${x.icon} ${x.item} · ${x.asset_no}`, sub: `${x.depot} · ${fmtDay(x.start_date)} 수령` }))} onPick={open} />
-            <p className="text-center text-sm text-gray-500">담당자 승인 대기 {today.awaiting_approval}건</p>
-          </section>
-        )}
+        {/* 오늘 할 일: 모음터 분류별 */}
+        {today && <TodayBoard today={today} grp={grp} setGrp={setGrp} onPick={open} />}
 
         <button
           onClick={async () => {
@@ -199,6 +230,60 @@ export default function WorkerApp() {
         </button>
       </div>
     </main>
+  );
+}
+
+function TodayBoard({ today, grp, setGrp, onPick }: { today: Today; grp: string; setGrp: (g: string) => void; onPick: (c: string) => void }) {
+  const pick = <T extends Task>(list: T[]) => (grp ? list.filter((t) => t.grp === grp) : list);
+  const count = (g: string) =>
+    [today.to_receive, today.to_inspect, today.to_sanitize, today.to_handover].reduce((n, l: Task[]) => n + l.filter((t) => !g || t.grp === g).length, 0);
+  const awaiting = grp ? (today.awaiting[grp] ?? 0) : today.awaiting_approval;
+  const receive = pick(today.to_receive);
+  const inspect = pick(today.to_inspect);
+  const sanitize = pick(today.to_sanitize);
+  const handover = pick(today.to_handover);
+  const empty = !receive.length && !inspect.length && !sanitize.length && !handover.length;
+
+  return (
+    <section className="space-y-3">
+      <div role="radiogroup" aria-label="분류" className="flex flex-wrap gap-2">
+        {[{ code: "", label: "전체", icon: "🗂️" }, ...PERSONAL_CATEGORIES].map((c) => {
+          const n = count(c.code);
+          const on = grp === c.code;
+          return (
+            <button
+              key={c.code}
+              role="radio"
+              aria-checked={on}
+              onClick={() => setGrp(c.code)}
+              className={`inline-flex items-center gap-1.5 rounded-full border-2 px-4 py-2 text-base ${on ? "border-primary-500 bg-primary-50 font-bold text-primary-800" : "border-gray-300 bg-white text-gray-700"}`}
+            >
+              <span aria-hidden>{c.icon}</span>
+              {c.label}
+              {n > 0 && <span className="rounded-full bg-amber-100 px-2 text-sm font-bold text-amber-800">{n}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <TaskList
+        title="📦 반입 대기"
+        items={receive.map((x) => ({ code: x.code, label: `${taskIcon(x)} ${x.item}`, sub: `${x.depot} · ${x.delivery === "pickup" ? "방문 수거" : "직접 반입"}${demoTag(x)}` }))}
+        onPick={onPick}
+      />
+      <TaskList
+        title="🔍 검수 대기"
+        items={inspect.map((x) => ({ code: x.code, label: `${taskIcon(x)} ${x.item}${x.needs_check ? " (담당자 확인 필수)" : ""}`, sub: `${x.depot}${demoTag(x)}` }))}
+        onPick={onPick}
+      />
+      <TaskList title="🧼 소독 중 (육아용품 대여)" items={sanitize.map((x) => ({ code: x.code, label: `${taskIcon(x)} ${x.item}`, sub: `${x.depot}${demoTag(x)}` }))} onPick={onPick} />
+      <TaskList
+        title="🤝 수령 대기 (육아용품 대여)"
+        items={handover.map((x) => ({ code: x.code, label: `${taskIcon(x)} ${x.item} · ${x.asset_no}`, sub: `${x.depot} · ${fmtDay(x.start_date)} 수령${demoTag(x)}` }))}
+        onPick={onPick}
+      />
+      {empty && <p className="rounded-2xl bg-white p-5 text-center text-gray-600">{grp ? `${categoryOf(grp)?.label} 분류에 ` : ""}지금 할 일이 없어요.</p>}
+      <p className="text-center text-sm text-gray-500">담당자 승인 대기 {awaiting}건</p>
+    </section>
   );
 }
 
@@ -360,6 +445,115 @@ function DonationTask({ d, busy, act }: { d: Extract<Lookup, { kind: "donation" 
 
       {d.status === "awaiting_approval" && <p className="rounded-xl bg-amber-100 p-4 text-center text-lg font-semibold text-amber-900">담당자 최종 승인을 기다리고 있어요</p>}
       {d.status === "passed" && <p className="rounded-xl bg-success-50 p-4 text-center text-lg font-semibold text-success-700">✓ 대여 물품으로 등록됐어요</p>}
+    </section>
+  );
+}
+
+const GOODS_LABEL: Record<string, string> = {
+  submitted: "반입 대기",
+  received: "검수 대기",
+  inspecting: "검수 완료",
+  approved: "승인",
+  published: "나눔터 등록",
+  rejected: "반려",
+  expired: "기한 만료",
+};
+
+function GoodsTask({ g, busy, act }: { g: Extract<Lookup, { kind: "goods" }>; busy: boolean; act: Act }) {
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const [note, setNote] = useState("");
+  const cat = categoryOf(g.category);
+  const canInspect = g.status === "received" || (g.status === "inspecting" && !g.inspection);
+  const allOk = GOODS_CHECKS.every(([k]) => checks[k]);
+
+  return (
+    <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm">
+      <Header
+        icon={cat?.icon ?? "📦"}
+        title={g.item}
+        sub={`${cat?.label ?? "개인 물품"} · 접수번호 ${g.receipt_no} · ${g.depot}${g.is_demo ? " · 🧪시연" : ""}`}
+        status={GOODS_LABEL[g.status] ?? g.status}
+      />
+      <dl className="grid grid-cols-[6rem_1fr] gap-y-1.5 text-base">
+        <dt className="text-gray-500">물품명</dt>
+        <dd className="font-semibold">{g.model ?? "-"}</dd>
+        <dt className="text-gray-500">제조연도</dt>
+        <dd className="font-semibold">{g.made_year ?? "모름"}</dd>
+        <dt className="text-gray-500">신청 상태</dt>
+        <dd className="font-semibold">{g.condition}</dd>
+        <dt className="text-gray-500">설명</dt>
+        <dd>{g.description ?? "-"}</dd>
+        <dt className="text-gray-500">전달</dt>
+        <dd>{g.delivery === "pickup" ? `방문 수거 · ${g.pickup_time ?? "시간 미정"}` : `직접 반입 · 기한 ${fmtDay(g.expires_at)}`}</dd>
+      </dl>
+      {g.photos.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto">
+          {g.photos.map((p) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={p} src={photoUrl(p)} alt="등록 물품 사진" className="h-24 w-24 shrink-0 rounded-xl object-cover" />
+          ))}
+        </div>
+      )}
+      {cat && (
+        <details className="rounded-xl bg-amber-50 p-3 text-base text-amber-900">
+          <summary className="cursor-pointer font-semibold">{cat.label}에서 받지 않는 물품</summary>
+          <ul className="mt-1 list-disc pl-5 text-sm">
+            {cat.excluded.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {g.status === "submitted" && (
+        <button disabled={busy} onClick={() => act("worker_goods_receive", { p_receipt_no: g.receipt_no }, "반입 확인했어요. 물품에 접수번호 라벨을 붙여 주세요.")} className={`${bigBtn} bg-primary-500 text-white`}>
+          📦 반입 확인
+        </button>
+      )}
+
+      {canInspect && (
+        <>
+          <div className="space-y-2">
+            {GOODS_CHECKS.map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setChecks((c) => ({ ...c, [k]: !c[k] }))}
+                aria-pressed={!!checks[k]}
+                className={`flex w-full items-center gap-3 rounded-xl border-2 px-4 py-4 text-left text-lg font-semibold ${checks[k] ? "border-success-600 bg-success-50 text-success-700" : "border-gray-300 text-gray-800"}`}
+              >
+                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xl ${checks[k] ? "bg-success-600 text-white" : "bg-gray-200"}`}>{checks[k] ? "✓" : ""}</span>
+                {label}
+              </button>
+            ))}
+          </div>
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="메모 (예: 구성품 1개 부족)" className="w-full rounded-xl border-2 border-gray-300 p-3 text-base" />
+          <button
+            disabled={busy || !allOk}
+            onClick={() => act("worker_goods_inspect", { p_receipt_no: g.receipt_no, p: { checklist: checks, result: "pass", note } }, "합격으로 보냈어요. 담당자 승인을 기다려요.")}
+            className={`${bigBtn} bg-success-600 text-white`}
+          >
+            ✓ 합격 · 담당자 승인 요청
+          </button>
+          <button
+            disabled={busy}
+            onClick={() => act("worker_goods_inspect", { p_receipt_no: g.receipt_no, p: { checklist: checks, result: "fail", note } }, "불합격으로 보냈어요. 담당자가 확인해요.")}
+            className="w-full rounded-xl bg-danger-600 py-4 text-lg font-bold text-white disabled:opacity-40"
+          >
+            ✕ 불합격 · 담당자 확인 요청
+          </button>
+        </>
+      )}
+
+      {g.status === "inspecting" && g.inspection && (
+        <p className={`rounded-xl p-4 text-center text-lg font-semibold ${g.inspection.result === "pass" ? "bg-amber-100 text-amber-900" : "bg-danger-50 text-danger-700"}`}>
+          {g.inspection.result === "pass" ? "✓ 합격 · " : "✕ 불합격 · "}담당자 확인을 기다리고 있어요 ({g.inspection.worker})
+        </p>
+      )}
+      {(g.status === "approved" || g.status === "published") && (
+        <p className="rounded-xl bg-success-50 p-4 text-center text-lg font-semibold text-success-700">✓ {g.status === "published" ? "나눔터에 등록됐어요" : "담당자가 승인했어요"}</p>
+      )}
+      {g.status === "expired" && <p className="rounded-xl bg-gray-100 p-4 text-center text-lg text-gray-700">반입 기한이 지났어요. 물품이 왔다면 담당자에게 알려 주세요.</p>}
     </section>
   );
 }

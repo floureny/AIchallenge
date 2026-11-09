@@ -38,15 +38,29 @@ export const ADMIN_FUNCTIONS = [
   "admin_baby_rental_action",
   "admin_baby_report",
   "admin_baby_export",
+  // 개인 물품 (0018)
+  "admin_baby_goods_list",
+  "admin_baby_goods_set_status",
+  "admin_baby_goods_set_uses",
+  "admin_baby_goods_set_listed",
+  "admin_baby_goods_get",
+  // 모음터 통합 접수함 (0020)
+  "admin_gather_inbox",
+  "admin_gather_summary",
 ] as const;
 export type AdminFunction = (typeof ADMIN_FUNCTIONS)[number];
 
 export const isMockMode = () => process.env.ADMIN_DATA_MODE !== "db";
 
+// 모음터(육아용품·개인 물품·기관 신청)는 예시 데이터 모드에서도 항상 실제 DB를 쓴다.
+// 통합 접수함이 실제 DB를 읽으므로, 기관 신청 상세·처리도 같은 데이터를 봐야 한다.
+const LIVE_FUNCTIONS = new Set<string>(["admin_get_application", "admin_set_application_status", "admin_publish_submission", "admin_list_applications"]);
+const isLiveFunction = (fn: string) => fn.startsWith("admin_baby_") || fn.startsWith("admin_gather_") || LIVE_FUNCTIONS.has(fn);
+
 export class AdminRpcError extends Error {}
 
 export async function adminRpc<T = unknown>(fn: AdminFunction, args: Record<string, unknown> = {}): Promise<T> {
-  if (isMockMode() && !fn.startsWith("admin_baby_")) return mockRpc(fn, args) as T;
+  if (isMockMode() && !isLiveFunction(fn)) return mockRpc(fn, args) as T;
   const { data, error } = await serverSupabase.rpc(fn, { p_token: process.env.ADMIN_TOKEN, ...args });
   if (error) {
     // 입력값 검증 메시지(한글)는 그대로, 나머지는 일반 오류로

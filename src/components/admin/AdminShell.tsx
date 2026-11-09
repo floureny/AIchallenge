@@ -4,14 +4,16 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
+// 모음터: 주민 화면의 모음터(개인 물품·육아용품 기부·기관 자원 등록)와 같은 흐름으로 묶는다.
+// 접수는 한 접수함에서 분류(육아용품·의류·도서·공구·캠핑·기타·기관)와 단계로 걸러 보고,
+// 육아용품은 등록 뒤 '대여'라는 운영이 하나 더 있어 대여 메뉴를 따로 둔다.
 const NAV: { href: string; label: string; icon: string; group?: string }[] = [
   { href: "/admin", label: "대시보드", icon: "🏠" },
-  { href: "/admin/baby", label: "대여 현황판", icon: "👶", group: "육아용품 모음터" },
-  { href: "/admin/baby/donations", label: "기부 접수함", icon: "📥" },
-  { href: "/admin/baby/rentals", label: "대여 관리", icon: "🔁" },
-  { href: "/admin/baby/report", label: "수요·실적 리포트", icon: "📈" },
-  { href: "/admin/applications", label: "모음터 신청", icon: "📝", group: "서로서로 운영" },
-  { href: "/admin/resources", label: "자원·갱신 관리", icon: "🗂️" },
+  { href: "/admin/gather", label: "모음터 접수함", icon: "📥", group: "모음터" },
+  { href: "/admin/baby", label: "육아용품 대여 현황판", icon: "👶" },
+  { href: "/admin/baby/rentals", label: "육아용품 대여 관리", icon: "🔁" },
+  { href: "/admin/baby/report", label: "육아용품 수요·실적 리포트", icon: "📈" },
+  { href: "/admin/resources", label: "자원·갱신 관리", icon: "🗂️", group: "나눔터 자원 운영" },
   { href: "/admin/excel", label: "엑셀 가져오기·내보내기", icon: "📊" },
   { href: "/admin/reports", label: "검색 수요 리포트", icon: "🔎" },
   { href: "/admin/quality", label: "데이터 품질", icon: "✅" },
@@ -21,7 +23,7 @@ const NAV: { href: string; label: string; icon: string; group?: string }[] = [
 ];
 
 function NavLinks({ pathname }: { pathname: string | null }) {
-  // 더 긴 주소가 맞으면 그쪽만 강조 (/admin/baby 와 /admin/baby/donations)
+  // 더 긴 주소가 맞으면 그쪽만 강조 (/admin/baby 와 /admin/baby/rentals)
   const active = (href: string) =>
     pathname !== null &&
     (href === "/admin" ? pathname === "/admin" : pathname === href || (pathname.startsWith(`${href}/`) && !NAV.some((n) => n.href !== href && n.href.startsWith(href) && pathname.startsWith(n.href))));

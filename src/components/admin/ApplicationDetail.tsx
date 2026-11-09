@@ -6,16 +6,17 @@ import { useState } from "react";
 import { adminCall, formatDateTime, useAdminData } from "@/lib/admin/client";
 import type { ApplicationStatus, SubmissionFull } from "@/lib/admin/types";
 import { categoryOf } from "@/lib/categories";
-import { STATUS_STEPS } from "@/lib/gather";
+import { submissionStep } from "@/lib/gather";
 import { photoUrl } from "@/lib/photos";
 import { parseRegion } from "@/lib/region";
+import StepsProgress from "../gather/StepsProgress";
 import { inputCls, primaryBtn } from "../ui";
 import ResourceFields, { type ResourceDraft } from "./ResourceFields";
 import { AdminPage, AppStatusBadge, Card, dangerBtn, ErrorBox, Loading, smallBtn } from "./ui";
 
 const ACTION_LABEL: Record<string, string> = {
-  "status:submitted": "신청으로 되돌림",
-  "status:reviewing": "검토 시작",
+  "status:submitted": "접수로 되돌림",
+  "status:reviewing": "검수 시작",
   "status:approved": "승인",
   "status:rejected": "반려",
   publish: "나눔터에 등록(표출)",
@@ -63,7 +64,6 @@ export default function ApplicationDetail({ id }: { id: string }) {
   if (s === null) return <p className="py-10 text-center text-gray-500">신청을 찾을 수 없어요.</p>;
   if (!s) return <Loading />;
 
-  const stepIndex = STATUS_STEPS.findIndex((x) => x.value === s.status);
   const d = draft ?? draftFrom(s);
   const rows: [string, React.ReactNode][] = [
     ["분류", categoryOf(s.category).label],
@@ -81,7 +81,7 @@ export default function ApplicationDetail({ id }: { id: string }) {
       title={s.name}
       desc={`접수번호 ${s.receipt_no} · 접수 ${formatDateTime(s.created_at)}`}
       action={
-        <Link href="/admin/applications" className={smallBtn}>
+        <Link href="/admin/gather?group=org" className={smallBtn}>
           ← 목록
         </Link>
       }
@@ -149,27 +149,21 @@ export default function ApplicationDetail({ id }: { id: string }) {
                 {s.review_note}
               </p>
             ) : (
-              <ol className="grid grid-cols-4 gap-1 text-center text-xs">
-                {STATUS_STEPS.map((x, i) => (
-                  <li key={x.value} className={`rounded-lg px-1 py-2 ${i <= stepIndex ? "bg-primary-500 font-semibold text-white" : "bg-gray-100 text-gray-500"}`}>
-                    {i + 1}. {x.label}
-                  </li>
-                ))}
-              </ol>
+              <StepsProgress current={submissionStep(s.status)} />
             )}
 
             {s.status !== "published" && (
               <div className="mt-4 space-y-2">
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium text-gray-700">
-                    검토 의견 · 반려 사유 <span className="font-normal text-gray-500">(반려 시 필수, 신청자가 진행 조회에서 봐요)</span>
+                    검수 의견 · 반려 사유 <span className="font-normal text-gray-500">(반려 시 필수, 신청자가 진행 조회에서 봐요)</span>
                   </span>
                   <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={500} className={inputCls} placeholder="예) 개인 명의 자원은 등록할 수 없어요." />
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {s.status === "submitted" && (
                     <button disabled={busy} onClick={() => setStatus("reviewing")} className={primaryBtn}>
-                      검토 시작
+                      검수 시작
                     </button>
                   )}
                   {s.status === "reviewing" && (
@@ -178,18 +172,18 @@ export default function ApplicationDetail({ id }: { id: string }) {
                         ✓ 승인
                       </button>
                       <button disabled={busy} onClick={() => setStatus("submitted")} className={smallBtn}>
-                        신청으로 되돌리기
+                        접수로 되돌리기
                       </button>
                     </>
                   )}
                   {s.status === "approved" && (
                     <button disabled={busy} onClick={() => setStatus("reviewing")} className={smallBtn}>
-                      검토로 되돌리기
+                      검수로 되돌리기
                     </button>
                   )}
                   {s.status === "rejected" ? (
                     <button disabled={busy} onClick={() => setStatus("reviewing")} className={smallBtn}>
-                      다시 검토하기
+                      다시 검수하기
                     </button>
                   ) : (
                     <button

@@ -10,6 +10,8 @@ export const maxDuration = 60;
 
 const client = new Anthropic();
 const MAX_ROUNDS = 8; // 도구 호출 왕복 상한
+// 화면에 결과를 내보내기만 하는 도구. 답변 글과 함께 이것만 불렀으면 Claude를 한 번 더 부르지 않고 끝낸다
+const FINAL_TOOLS = new Set(["show_recommendations", "suggest_followups"]);
 
 // 같은 접속자 10분에 20번까지 (서버 인스턴스별 대략적 제한)
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -71,7 +73,11 @@ export async function POST(request: Request) {
             tools: TOOLS,
             messages,
           });
-          response.on("text", (delta) => emit({ type: "text", delta }));
+          let wroteText = false;
+          response.on("text", (delta) => {
+            wroteText ||= delta.trim() !== "";
+            emit({ type: "text", delta });
+          });
           const message = await response.finalMessage();
           usage.rounds++;
           usage.input_tokens +=
@@ -101,6 +107,7 @@ export async function POST(request: Request) {
             }),
           );
           messages.push({ role: "user", content: results });
+          if (wroteText && toolUses.every((t) => FINAL_TOOLS.has(t.name)) && !results.some((r) => r.is_error)) break;
         }
 
         // 수요 분석용 기록 (실패해도 무시)

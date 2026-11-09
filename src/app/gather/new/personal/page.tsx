@@ -1,5 +1,5 @@
 import DonationForm from "@/components/baby/DonationForm";
 
-export default function GatherDonatePage() {
+export default function GatherNewPersonalPage() {
   return <DonationForm />;
 }

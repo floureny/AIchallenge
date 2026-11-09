@@ -1,12 +1,13 @@
 "use client";
 
-// 기부 접수함: 반입 대기 → 검수 대기 → 승인 대기(작업자 1차 확인 끝) → 담당자 최종 승인(물품 편입) / 불합격
+// 육아용품 기부 상세 (모음터 접수함 › 기부 · 대여 품목)
 import { useState } from "react";
 import { adminCall, formatDateTime, useAdminData } from "@/lib/admin/client";
-import { DONATION_STATUS, fmtDay, type DonationStatus } from "@/lib/baby";
+import { DONATION_STATUS, donationStep, fmtDay, type DonationStatus } from "@/lib/baby";
 import { TRADE_ENABLED } from "@/lib/features";
 import { photoUrl } from "@/lib/photos";
-import { AdminPage, Card, dangerBtn, Empty, ErrorBox, Loading, Segmented } from "../ui";
+import StepsProgress from "../../gather/StepsProgress";
+import { Card, dangerBtn, ErrorBox, Loading } from "../ui";
 
 type Row = {
   id: string;
@@ -38,89 +39,10 @@ type Detail = Row & {
   asset: { asset_no: string; status: string; rental_count: number } | null;
 };
 
-const TABS = [
-  { value: "", label: "전체" },
-  { value: "awaiting_approval", label: "승인 대기" },
-  { value: "received", label: "검수 대기" },
-  { value: "submitted", label: "반입 대기" },
-  { value: "passed", label: "등록 완료" },
-  { value: "rejected", label: "불합격" },
-] as const;
-
 const CHECK_LABEL: Record<string, string> = { parts: "부품", frame: "프레임·잠금", wheels: "바퀴·벨트", fabric: "천·쿠션", washed: "세척·소독" };
 
-export default function BabyDonations() {
-  const [tab, setTab] = useState<(typeof TABS)[number]["value"]>("");
-  const list = useAdminData<Row[]>("admin_baby_donations", { p_status: tab || null }, []);
-  const [openId, setOpenId] = useState<string | null>(null);
-
-  return (
-    <AdminPage title="육아용품 기부 접수함" desc="작업자가 검수·소독을 마친 기부 물품을 담당자가 최종 승인하면 지자체 소유 대여 물품으로 편입되고 나눔터에 바로 표출돼요. 기부자 이름은 가려서 보여요.">
-      <Segmented label="상태" value={tab} options={[...TABS]} onChange={(v) => setTab(v)} />
-      {list.error && <ErrorBox message={list.error} onRetry={list.reload} />}
-      {!list.data && !list.error && <Loading />}
-      {list.data && list.data.length === 0 && (
-        <Card>
-          <Empty>해당하는 기부가 없어요.</Empty>
-        </Card>
-      )}
-      <div className="grid gap-4 lg:grid-cols-[1fr_420px]">
-        <ul className="space-y-2">
-          {list.data?.map((d) => (
-            <li key={d.id}>
-              <button
-                onClick={() => setOpenId(d.id)}
-                className={`flex w-full items-center gap-3 rounded-xl border bg-white p-3 text-left hover:border-primary-300 ${openId === d.id ? "border-primary-500 ring-2 ring-primary-100" : "border-gray-200"}`}
-              >
-                {d.photo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={photoUrl(d.photo)} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
-                ) : (
-                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-gray-100 text-2xl" aria-hidden>
-                    {d.icon}
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${DONATION_STATUS[d.status].cls}`}>{DONATION_STATUS[d.status].label}</span>
-                    <b className="truncate text-gray-900">
-                      {d.item} {d.model && <span className="font-normal text-gray-600">· {d.model}</span>}
-                    </b>
-                  </span>
-                  <span className="block text-xs text-gray-500">
-                    {d.receipt_no} · {d.donor} · {d.depot} · {d.delivery === "pickup" ? "방문 수거" : "직접 반입"} · {formatDateTime(d.created_at)}
-                  </span>
-                </span>
-                {d.inspection && (
-                  <span className={`shrink-0 text-xs font-semibold ${d.inspection.result === "pass" ? "text-success-700" : "text-danger-700"}`}>
-                    {d.inspection.result === "pass" ? "✓ 작업자 합격" : "✕ 작업자 불합격"}
-                  </span>
-                )}
-                {d.needs_check && <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">확인 필수</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-        <div className="lg:sticky lg:top-24 lg:self-start">
-          {openId ? (
-            <DonationDetail
-              id={openId}
-              onDone={() => {
-                list.reload();
-              }}
-            />
-          ) : (
-            <Card>
-              <Empty>왼쪽에서 기부 건을 고르면 자세히 보여요.</Empty>
-            </Card>
-          )}
-        </div>
-      </div>
-    </AdminPage>
-  );
-}
-
-function DonationDetail({ id, onDone }: { id: string; onDone: () => void }) {
+// 기부 한 건: 작업자 검수 결과를 보고 담당자가 최종 승인(대여 물품 편입)하거나 불합격 처리한다
+export default function DonationDetail({ id, onDone }: { id: string; onDone: () => void }) {
   const { data: d, error, reload } = useAdminData<Detail>("admin_baby_donation", { p_id: id }, []);
   const [kind, setKind] = useState<"safety" | "other" | "">("");
   const [reason, setReason] = useState("");
@@ -148,12 +70,17 @@ function DonationDetail({ id, onDone }: { id: string; onDone: () => void }) {
 
   return (
     <Card title={`${d.icon} ${d.item}`} desc={`접수번호 ${d.receipt_no} · ${d.depot}`} action={<span className={`rounded px-2 py-0.5 text-xs font-semibold ${DONATION_STATUS[d.status].cls}`}>{DONATION_STATUS[d.status].label}</span>}>
+      {d.status !== "rejected" && d.status !== "expired" && (
+        <div className="mb-4">
+          <StepsProgress current={donationStep(d.status)} />
+        </div>
+      )}
       <dl className="grid grid-cols-[5.5rem_1fr] gap-y-1 text-sm">
-        <dt className="text-gray-500">모델·연도</dt>
+        <dt className="text-gray-500">물품명·연도</dt>
         <dd>
           {d.model ?? "-"} · {d.made_year ?? "모름"}
         </dd>
-        <dt className="text-gray-500">신청 상태</dt>
+        <dt className="text-gray-500">물품 상태</dt>
         <dd>{d.condition}</dd>
         <dt className="text-gray-500">설명</dt>
         <dd>{d.description ?? "-"}</dd>

@@ -3,6 +3,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { categoryOf, SOURCE_LABEL } from "../categories";
 import { fetchEshareDetails, htmlToText, type EshareDetail } from "../eshare";
+import { findResources } from "../resources";
 import { TRADE_ENABLED } from "../features";
 import { serverSupabase } from "../server-guard";
 import type { Category, Resource } from "../types";
@@ -186,22 +187,18 @@ function distanceKm(aLat: number, aLng: number, bLat: number, bLng: number) {
   return 6371 * 2 * Math.asin(Math.sqrt(h));
 }
 
+// 지금 신청할 수 있는 곳(서울시 접수중 등) 먼저. 검색 전용 DB 함수(find_resources)로 찾는다
 async function queryRegion(input: SearchInput, sido: string | null, sigungu: string | null) {
-  let query = serverSupabase
-    .from("resources")
-    .select(COLUMNS)
-    .order("bookable", { ascending: false, nullsFirst: false }) // 지금 신청할 수 있는 곳(서울시 접수중 등) 먼저
-    .order("source", { ascending: false })
-    .limit(40);
-  if (input.category !== "all") query = query.eq("category", input.category);
-  if (sido) query = query.eq("sido", sido);
-  if (sigungu) query = query.ilike("sigungu", `%${clean(sigungu)}%`);
-  for (const word of clean(input.keyword ?? "").split(/\s+/).filter(Boolean)) {
-    query = query.or(`name.ilike.%${word}%,address.ilike.%${word}%,class_name.ilike.%${word}%`);
-  }
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data ?? []) as unknown as Resource[];
+  const { items } = await findResources(
+    {
+      keyword: input.keyword ? clean(input.keyword) : undefined,
+      category: input.category === "all" ? undefined : input.category,
+      sido: sido ?? undefined,
+      sigungu: sigungu ? clean(sigungu) : undefined,
+    },
+    { order: "bookable", limit: 40, client: serverSupabase },
+  );
+  return items;
 }
 
 async function queryNearby(input: SearchInput, lat: number, lng: number, radiusKm: number) {
@@ -250,7 +247,9 @@ async function searchResources(input: SearchInput, ctx: ToolContext) {
   // 전국은 지역도 위치도 모를 때만 (지역 안에 없으면 없다고 답하는 편이 낫다)
   if (!tiers.length) tiers.push({ scope: "전국", run: () => queryRegion(input, null, null) });
 
-  const what = [input.keyword, input.category !== "all" && categoryOf(input.category).label].filter(Boolean).join(" ");
+  // "회의실 회의실"처럼 검색어와 분류 이름이 겹치면 한 번만
+  const catLabel = input.category !== "all" ? categoryOf(input.category).label : null;
+  const what = [input.keyword, catLabel && !input.keyword?.includes(catLabel) ? catLabel : null].filter(Boolean).join(" ");
   const found: (Resource & { scope: string })[] = [];
   const tried: { scope: string; count: number }[] = [];
 
@@ -567,7 +566,7 @@ async function findBabyItems(input: BabyInput, ctx: ToolContext) {
         ...(TRADE_ENABLED
           ? [{ label: `바꿈터에 '${name} 구해요' 글 쓰기`, href: `/trade/new?kind=wanted&category=baby&title=${encodeURIComponent(`${name} 구해요`)}` }]
           : []),
-        { label: "쓰지 않는 육아용품 기부하기", href: "/gather/donate" },
+        { label: "쓰지 않는 육아용품 기부하기", href: "/gather/new/personal" },
       ],
     });
   }

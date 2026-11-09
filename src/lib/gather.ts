@@ -27,9 +27,22 @@ export const STATUS_STEPS: { value: SubmissionStatus; label: string; desc: strin
   { value: "published", label: "등록·표출", desc: "나눔터 검색과 지도에 표출돼요." },
 ];
 
+// 주민에게 보여 주는 등록 절차 (개인·기관 공통)
+export const REGISTER_STEPS: { label: string; desc: string }[] = [
+  { label: "신청", desc: "등록 신청서를 제출했어요. 물품을 맡기는 경우 거점으로 전달해 주세요." },
+  { label: "접수", desc: "신청이 접수됐어요. 곧 담당자가 확인을 시작해요." },
+  { label: "검수", desc: "담당자가 신청 내용과 상태를 확인하고 있어요." },
+  { label: "승인", desc: "공유자원으로 적합한지 최종 확인하는 단계예요." },
+  { label: "등록·표출", desc: "등록이 끝나 이웃이 나눔터에서 찾을 수 있어요." },
+];
+
+// 기관 신청은 접수번호가 나오는 순간 접수된 것으로 본다
+const SUBMISSION_STEP: Record<SubmissionStatus, number> = { submitted: 1, reviewing: 2, approved: 3, published: 4, rejected: 0 };
+export const submissionStep = (status: SubmissionStatus) => SUBMISSION_STEP[status];
+
 export const STATUS_BADGE: Record<SubmissionStatus, { label: string; cls: string }> = {
-  submitted: { label: "신청", cls: "bg-gray-100 text-gray-700" },
-  reviewing: { label: "검토중", cls: "bg-secondary-50 text-secondary-700" },
+  submitted: { label: "접수", cls: "bg-gray-100 text-gray-700" },
+  reviewing: { label: "검수중", cls: "bg-secondary-50 text-secondary-700" },
   approved: { label: "승인", cls: "bg-primary-50 text-primary-700" },
   published: { label: "등록완료", cls: "bg-success-50 text-success-700" },
   rejected: { label: "반려", cls: "bg-danger-50 text-danger-700" },

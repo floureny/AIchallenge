@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { categoryOf } from "@/lib/categories";
 import { formatDate } from "@/lib/format";
 import {
   GATHER_PAGE_SIZE,
-  getSubmissionStatus,
   listSubmissions,
+  REGISTER_STEPS,
   STATUS_BADGE,
-  STATUS_STEPS,
   type SubmissionListItem,
   type SubmissionStatus,
 } from "@/lib/gather";
@@ -18,8 +18,8 @@ import { inputCls, PageHeader, Pagination, primaryBtn } from "../ui";
 
 const STATUS_TABS: { value?: SubmissionStatus; label: string }[] = [
   { label: "전체" },
-  { value: "submitted", label: "신청" },
-  { value: "reviewing", label: "검토중" },
+  { value: "submitted", label: "접수" },
+  { value: "reviewing", label: "검수중" },
   { value: "published", label: "등록완료" },
   { value: "rejected", label: "반려" },
 ];
@@ -45,47 +45,25 @@ export default function GatherBoard() {
 
   return (
     <main className="flex-1 bg-gray-50">
-      <PageHeader
-        title="모음터"
-        badge="등록"
-        desc="버리기 전에 나누는 입구예요. 쓰지 않는 육아용품을 맡기거나, 기관이 가진 주차장·공간·물품을 등록해 나눔터에서 이웃이 찾게 해요."
-      >
-        {/* 두 갈래: 주민의 물품 기부 / 기관의 자원 등록 */}
+      <PageHeader title="모음터" desc="버리기 전에 나누는 입구예요. 사용하지 않는 물품이나 공간 등의 유휴자원을 등록해 나눔터에서 이웃이 찾게 해요.">
         <div className="mt-5 grid gap-3 md:grid-cols-2">
-          <div className="rounded-2xl border-2 border-primary-300 bg-primary-50/60 p-4">
-            <p className="text-xs font-semibold text-primary-700">주민 · 개인</p>
-            <h2 className="mt-0.5 text-lg font-bold text-gray-900">
-              <span aria-hidden>👶</span> 육아용품 기부
-            </h2>
-            <p className="mt-1 text-sm text-gray-700">짧게 쓰고 남은 유모차·아기침대·보행기 등을 맡기면 검수·소독을 거쳐 광진구 대여 물품이 돼요.</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Link href="/gather/donate" className={`${primaryBtn} px-4 py-2.5`}>
-                기부 신청하기
-              </Link>
-              <Link href="/gather/donate/status" className="inline-flex items-center rounded-lg border border-primary-300 bg-white px-4 py-2.5 text-sm text-primary-800 hover:bg-primary-50">
-                기부 진행 조회
-              </Link>
-            </div>
-          </div>
-          <div className="rounded-2xl border border-gray-200 bg-white p-4">
-            <p className="text-xs font-semibold text-gray-500">기관 · 단체</p>
-            <h2 className="mt-0.5 text-lg font-bold text-gray-900">
-              <span aria-hidden>🏢</span> 기관 자원 등록
-            </h2>
-            <p className="mt-1 text-sm text-gray-700">아파트·교회·상가·기관의 비어 있는 주차장, 공간, 물품을 등록하면 검토·승인을 거쳐 나눔터에 표출돼요.</p>
-            <Link href="/gather/new" className="mt-3 inline-flex items-center rounded-lg border border-gray-400 bg-white px-4 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50">
-              ＋ 자원 등록 신청
+          <div className="flex flex-col rounded-2xl border-2 border-primary-300 bg-primary-50/60 p-4">
+            <h2 className="text-lg font-bold text-gray-900">자원 등록</h2>
+            <p className="mt-1 flex-1 text-sm text-gray-700">개인의 물품부터 기관의 주차장·공간까지, 하나의 신청으로 등록해요.</p>
+            <Link href="/gather/new" className={`${primaryBtn} mt-3 w-fit px-4 py-2.5`}>
+              ＋ 등록 신청하기
             </Link>
           </div>
+          <StatusLookup />
         </div>
-        <p className="mt-5 text-sm font-semibold text-gray-800">기관 자원 등록 신청 게시판</p>
+        <p className="mt-5 text-sm font-semibold text-gray-800">등록 과정</p>
         <ol className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-gray-700">
-          {STATUS_STEPS.map((s, i) => (
-            <li key={s.value} className="flex items-center gap-1.5">
+          {REGISTER_STEPS.map((s, i) => (
+            <li key={s.label} className="flex items-center gap-1.5">
               <span className="rounded-md bg-gray-100 px-2.5 py-1">
                 <b className="text-primary-600">{i + 1}</b> {s.label}
               </span>
-              {i < STATUS_STEPS.length - 1 && <span aria-hidden className="text-gray-400">→</span>}
+              {i < REGISTER_STEPS.length - 1 && <span aria-hidden className="text-gray-400">→</span>}
             </li>
           ))}
         </ol>
@@ -93,6 +71,7 @@ export default function GatherBoard() {
 
       <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 md:px-6 lg:grid-cols-[1fr_300px]">
         <section className="rounded-2xl border border-gray-200 bg-white p-4 md:p-6">
+          <h2 className="mb-3 font-bold text-gray-900">등록 신청 게시판</h2>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div role="tablist" className="flex gap-1 overflow-x-auto">
               {STATUS_TABS.map((t) => (
@@ -206,15 +185,6 @@ export default function GatherBoard() {
         </section>
 
         <aside className="space-y-4">
-          <StatusLookup />
-          <div className="rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-600">
-            <h2 className="font-bold text-gray-900">누가 등록할 수 있나요?</h2>
-            <p className="mt-2">
-              아파트 관리사무소, 교회, 상가, 학교, 기관처럼 <strong>자원을 관리하는 기관·단체</strong>가 신청해요. 개인 명의
-              등록은 받지 않아요.
-            </p>
-            <p className="mt-2 text-xs text-gray-500">게시판에는 연락처와 접수번호가 공개되지 않아요.</p>
-          </div>
           <div className="rounded-2xl border border-dashed border-gray-300 p-5 text-sm text-gray-500">
             <h2 className="font-bold text-gray-700">지자체 담당자용 (준비 중)</h2>
             <p className="mt-2">엑셀 일괄 등록·내보내기와 신청 검토·승인은 관리자 화면에서 제공할 예정이에요.</p>
@@ -233,57 +203,25 @@ export function StatusBadge({ status }: { status: SubmissionStatus }) {
   return <span className={`inline-block rounded px-2 py-0.5 text-xs font-semibold ${b.cls}`}>{b.label}</span>;
 }
 
+// 접수번호를 넣으면 통합 조회 화면으로 간다 (개인·기관 공통)
 function StatusLookup() {
+  const router = useRouter();
   const [no, setNo] = useState("");
-  const [result, setResult] = useState<Awaited<ReturnType<typeof getSubmissionStatus>> | undefined>();
-  const [loading, setLoading] = useState(false);
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5">
-      <h2 className="font-bold text-gray-900">내 신청 진행 조회</h2>
-      <p className="mt-1 text-xs text-gray-500">신청할 때 받은 접수번호로 확인해요.</p>
+    <div className="flex flex-col rounded-2xl border border-gray-200 bg-white p-4">
+      <h2 className="text-lg font-bold text-gray-900">내 신청 진행 조회</h2>
+      <p className="mt-1 flex-1 text-sm text-gray-700">접수번호로 진행 절차와 내 물품의 이용 현황을 함께 확인해요.</p>
       <form
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          if (!no.trim()) return;
-          setLoading(true);
-          setResult(await getSubmissionStatus(no).catch(() => null));
-          setLoading(false);
+          if (no.trim()) router.push(`/gather/status?no=${encodeURIComponent(no.trim())}`);
         }}
         className="mt-3 flex gap-2"
       >
-        <input
-          value={no}
-          onChange={(e) => setNo(e.target.value.toUpperCase())}
-          placeholder="접수번호 8자리"
-          maxLength={8}
-          aria-label="접수번호"
-          className={`${inputCls} font-mono uppercase`}
-        />
-        <button className="shrink-0 rounded-lg bg-gray-800 px-3 text-sm text-white hover:bg-gray-900">조회</button>
+        <input value={no} onChange={(e) => setNo(e.target.value.toUpperCase())} placeholder="접수번호" maxLength={12} aria-label="접수번호" className={`${inputCls} font-mono uppercase`} />
+        <button className="shrink-0 rounded-lg bg-gray-800 px-4 text-sm text-white hover:bg-gray-900">조회</button>
       </form>
-      {loading && <p className="mt-3 text-sm text-gray-500">조회 중…</p>}
-      {!loading && result === null && <p className="mt-3 text-sm text-danger-600">해당 접수번호를 찾을 수 없어요.</p>}
-      {!loading && result && (
-        <div className="mt-3 text-sm">
-          <p className="font-medium text-gray-900">{result.name}</p>
-          <p className="text-xs text-gray-500">접수일 {formatDate(result.created_at)}</p>
-          {result.status === "rejected" ? (
-            <p className="mt-2 rounded-lg bg-danger-50 p-2 text-danger-700">반려되었어요{result.review_note ? `: ${result.review_note}` : "."}</p>
-          ) : (
-            <ol className="mt-2 space-y-1">
-              {STATUS_STEPS.map((s, i) => {
-                const done = i <= STATUS_STEPS.findIndex((x) => x.value === result.status);
-                return (
-                  <li key={s.value} className={done ? "font-medium text-primary-700" : "text-gray-400"}>
-                    {done ? "✓" : "○"} {s.label}
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </div>
-      )}
     </div>
   );
 }

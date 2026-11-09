@@ -26,11 +26,15 @@ export async function getPopularSearches(zeroOnly = false) {
 
 // 최근 등록된 공공데이터·민간 자원 (공유누리는 일괄 수집이라 제외)
 export async function getRecentResources() {
-  const { data } = await supabase
+  type Row = Pick<Resource, "id" | "name" | "category" | "source" | "address" | "sido" | "sigungu">;
+  const { data, error } = await supabase.rpc("recent_resources", { p_limit: 6 });
+  if (!error) return (data ?? []) as Row[];
+  // 0019 마이그레이션 전: 예전 쿼리
+  const { data: rows } = await supabase
     .from("resources")
     .select("id,name,category,source,address,sido,sigungu,created_at")
     .neq("source", "eshare")
     .order("created_at", { ascending: false })
     .limit(6);
-  return (data ?? []) as Pick<Resource, "id" | "name" | "category" | "source" | "address" | "sido" | "sigungu">[];
+  return (rows ?? []) as Row[];
 }

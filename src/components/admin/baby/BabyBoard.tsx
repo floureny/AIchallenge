@@ -57,8 +57,8 @@ export default function BabyBoard() {
       desc="거점마다 보유한 대여 물품이 지금 어떤 상태인지 한눈에 봐요. 수기 대장 대신 여기서 바꾸면 나눔터·AI 검색에 바로 반영돼요. (시연용 가상 데이터, 거점은 가칭)"
       action={
         <div className="flex gap-2">
-          <Link href="/admin/baby/donations" className="rounded-lg bg-primary-500 px-3 py-2 text-sm font-semibold text-white">
-            기부 접수함 {o?.donations.awaiting_approval ? `· 승인 대기 ${o.donations.awaiting_approval}` : ""}
+          <Link href="/admin/gather?group=baby" className="rounded-lg bg-primary-500 px-3 py-2 text-sm font-semibold text-white">
+            모음터 접수함 · 육아용품 {o?.donations.awaiting_approval ? `· 승인 대기 ${o.donations.awaiting_approval}` : ""}
           </Link>
           <Link href="/worker" target="_blank" className="rounded-lg border border-gray-400 bg-white px-3 py-2 text-sm">
             작업자 화면 ↗

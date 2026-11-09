@@ -3,7 +3,17 @@
 import { workerFromRequest } from "@/lib/admin/auth";
 import { serverSupabase, readJson } from "@/lib/server-guard";
 
-const NEEDS_WORKER = new Set(["worker_receive", "worker_inspect", "worker_handover", "worker_return", "worker_sanitized", "worker_today"]);
+const NEEDS_WORKER = new Set([
+  "worker_receive",
+  "worker_inspect",
+  "worker_handover",
+  "worker_return",
+  "worker_sanitized",
+  "worker_today",
+  // 개인 물품 반입·검수 (0021)
+  "worker_goods_receive",
+  "worker_goods_inspect",
+]);
 const ALLOWED = new Set([...NEEDS_WORKER, "worker_lookup", "worker_recall_lookup"]);
 
 export async function GET(request: Request) {
