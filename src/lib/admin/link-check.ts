@@ -70,6 +70,17 @@ export async function runLinkCheck(limit: number, deadlineMs: number) {
   const queued = queue.length;
   const started = Date.now();
   const results: Result[] = [];
+  let saved = 0;
+  let saving = Promise.resolve();
+  // 100건 모일 때마다 저장 (자동 점검이 실행 시간 제한에 걸려 끊겨도 점검한 만큼은 남는다)
+  const flush = (all = false) => {
+    while (results.length - saved >= 100 || (all && results.length > saved)) {
+      const batch = results.slice(saved, saved + 100);
+      saved += batch.length;
+      saving = saving.then(() => adminRpc("link_check_save", { p_rows: batch }).then(() => {}));
+    }
+    return saving;
+  };
   const busy = new Map<string, number>(); // 사이트별 지금 접속 중인 수
   const worker = async () => {
     while (queue.length && Date.now() - started < deadlineMs) {
@@ -84,13 +95,13 @@ export async function runLinkCheck(limit: number, deadlineMs: number) {
       busy.set(host, (busy.get(host) ?? 0) + 1);
       try {
         results.push(isMockMode() ? simulate(url) : await checkUrl(url));
+        flush();
       } finally {
         busy.set(host, (busy.get(host) ?? 1) - 1);
       }
     }
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-  // 100건씩 저장
-  for (let i = 0; i < results.length; i += 100) await adminRpc("link_check_save", { p_rows: results.slice(i, i + 100) });
+  await flush(true);
   return { queued, checked: results.length, failed: results.filter((r) => !r.ok).length };
 }

@@ -1,5 +1,5 @@
 // 공유누리 OpenAPI → Supabase 동기화
-// 실행: npm run sync            (전체)
+// 실행: npm run sync            (전체 — 끝나면 공유누리 목록에서 빠진 자원을 숨긴다)
 //       npm run sync -- parking (특정 분류만)
 //       npm run sync -- classes (자원분류목록 → resource_classes, 공유누리 승인 필요)
 
@@ -28,6 +28,9 @@ const TARGETS = [
   // 030000 연구·실험장비(약 7.7만 건)는 생활 공유자원이 아니어서 제외
 ];
 
+// 예약·이미지 주소: 앞뒤 공백·탭과 HTML 기호(&amp;)를 정리 (DB의 private.clean_url과 같다)
+const cleanUrl = (s) => (typeof s === "string" ? s.trim().replace(/&amp;/g, "&") || null : null);
+
 function toNumber(v) {
   const n = typeof v === "number" ? v : parseFloat(v);
   return Number.isFinite(n) && n !== 0 ? n : null;
@@ -50,8 +53,8 @@ function toRow(item, category) {
     sigungu,
     lat,
     lng,
-    booking_url: item.instUrlAddr ?? null,
-    image_url: item.imgFileUrlAddr ?? null,
+    booking_url: cleanUrl(item.instUrlAddr),
+    image_url: cleanUrl(item.imgFileUrlAddr),
     raw: item,
   };
 }
@@ -99,6 +102,8 @@ async function syncClasses() {
 
 const startedAt = new Date().toISOString();
 let upserted = 0;
+const seen = new Set(); // 이번에 받은 자원 번호 (분류가 겹치는 문화·숙박 상위 분류 포함, 중복 제외)
+let complete = true; // 모든 분류를 끝까지 받았는지
 try {
   if (!only || only === "classes") await syncClasses();
 
@@ -120,6 +125,7 @@ try {
       // 같은 배치 안 중복 rsrcNo 제거 (ON CONFLICT 오류 방지)
       const byId = new Map();
       for (const r of results) for (const item of r.data ?? []) if (item.rsrcNo) byId.set(item.rsrcNo, toRow(item, target.category));
+      for (const id of byId.keys()) seen.add(id);
       const rows = [...byId.values()];
 
       const { error } = await supabase.rpc("sync_eshare_batch", {
@@ -133,6 +139,17 @@ try {
       process.stdout.write(`\r  ${done}/${first.resultCount}`);
     }
     console.log();
+    if (done < first.resultCount * 0.95) {
+      complete = false;
+      console.warn(`  ⚠ ${target.code}: ${done}/${first.resultCount}건만 받음 — 이번에는 빠진 자원을 숨기지 않음`);
+    }
+  }
+
+  // 전체 동기화를 끝까지 마쳤을 때만: 이번 목록에 없던 공유누리 자원 숨김 (삭제·종료된 자원)
+  if (!only && complete) {
+    const { data, error } = await supabase.rpc("sync_eshare_prune", { p_token: SYNC_TOKEN, p_started_at: startedAt, p_seen: seen.size });
+    if (error) throw new Error(`숨김 처리 실패: ${error.message}`);
+    console.log(data.skipped ? `[정리] 건너뜀 — ${data.reason} (받음 ${data.seen}, 기존 ${data.existing})` : `[정리] 공유누리 목록에서 빠진 ${data.hidden}건 숨김 (받음 ${data.seen}, 기존 ${data.existing})`);
   }
 } catch (err) {
   await logSyncRun(supabase, { source: "eshare", startedAt, upserted, status: "failed", error: err, note: only ? `일부만: ${only}` : null });

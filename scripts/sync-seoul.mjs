@@ -129,7 +129,7 @@ async function toRow(r) {
     sigungu: sido === "세종특별자치시" ? sido : area,
     lat,
     lng,
-    booking_url: text(r.SVCURL),
+    booking_url: text(r.SVCURL)?.replace(/&amp;/g, "&") ?? null,
     image_url: text(r.IMGURL),
     provider: null,
     fee: text(r.PAYATNM),

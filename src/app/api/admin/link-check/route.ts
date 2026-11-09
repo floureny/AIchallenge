@@ -9,7 +9,8 @@ export async function GET(request: Request) {
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
-  return Response.json(await runLinkCheck(2000, 270_000));
+  // 매일 자동 점검: 실행 시간 제한(300초) 안에 끝나도록 240초까지만 점검한다 (점검한 만큼은 바로바로 저장)
+  return Response.json(await runLinkCheck(2000, 240_000));
 }
 
 export async function POST(request: Request) {

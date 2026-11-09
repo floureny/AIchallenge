@@ -1,0 +1,52 @@
+# 공유자원 동기화: 매일 밤 12시(한국 시간)에 공유누리 → 서울시 공공예약 순서로 가져온다
+# - 공유누리: 끝까지 받으면 목록에서 빠진(삭제·종료된) 자원을 숨긴다 (scripts/sync-eshare.mjs)
+# - 실행 기록은 관리자 화면 '동기화 상태'에 남는다
+# - 수동 실행: GitHub › Actions › 공유자원 동기화 › Run workflow (mode: check = API 접속만 확인)
+name: 공유자원 동기화
+
+on:
+  schedule:
+    - cron: "0 15 * * *" # UTC 15:00 = 한국 시간 00:00
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "sync = 동기화 / check = 공유누리 API 접속만 확인"
+        type: choice
+        options: [sync, check]
+        default: sync
+
+concurrency:
+  group: resource-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ESHARE_API_KEY: ${{ secrets.ESHARE_API_KEY }}
+      SEOUL_OPENAPI_KEY: ${{ secrets.SEOUL_OPENAPI_KEY }}
+      SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: 공유누리 API 접속 확인
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'check' }}
+        run: node scripts/check-eshare-apis.mjs
+
+      - name: 공유누리 동기화
+        id: eshare
+        if: ${{ github.event_name == 'schedule' || inputs.mode == 'sync' }}
+        run: node scripts/sync-eshare.mjs
+
+      - name: 서울시 공공예약 동기화
+        # 공유누리가 실패해도 서울시는 따로 돌린다
+        if: ${{ always() && (github.event_name == 'schedule' || inputs.mode == 'sync') }}
+        run: node scripts/sync-seoul.mjs
