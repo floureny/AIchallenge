@@ -3,6 +3,7 @@
 // 모음터 › 개인 물품 등록. 물품 → 전달 방식 → 본인인증(가상) → 접수번호. 이후 반입·검수는 거점에서.
 // 기부금품법상 '모집'이 아니라 주민의 '자발적 기탁 의사 접수'로 쓴다.
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SubmitError } from "@/lib/gather";
 import { PERSONAL_CATEGORIES, type PersonalItem } from "@/lib/personal-items";
@@ -44,8 +45,10 @@ export default function DonationForm() {
   const [types, setTypes] = useState<ItemType[]>([]);
   const [depots, setDepots] = useState<Depot[]>([]);
   const [auth, setAuth] = useState<AuthValue>(EMPTY_AUTH);
-  const [categoryCode, setCategoryCode] = useState("");
-  const [item, setItem] = useState<PersonalItem | null>(null);
+  const categoryParam = useSearchParams().get("category");
+  const initialCategory = PERSONAL_CATEGORIES.find((c) => c.code === categoryParam);
+  const [categoryCode, setCategoryCode] = useState(initialCategory?.code ?? "");
+  const [item, setItem] = useState<PersonalItem | null>(initialCategory?.items.length === 1 ? initialCategory.items[0] : null);
   const [customItem, setCustomItem] = useState("");
   const [form, setForm] = useState<Form>(EMPTY);
   const [agree, setAgree] = useState({ privacy: false, notice: true });

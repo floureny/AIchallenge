@@ -3,6 +3,8 @@ import type { BabyStock } from "@/lib/baby";
 import type { WeekSummary } from "@/lib/slots";
 import type { Resource } from "@/lib/types";
 import ReservationStatus from "./ReservationStatus";
+import { goodsSub } from "@/lib/taxonomy";
+import { PERSONAL_CATEGORIES } from "@/lib/personal-items";
 
 const formatDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("ko-KR") : "-");
 const formatDateTime = (iso: string) =>
@@ -24,6 +26,8 @@ export default function ResourceCard({
   babyStock?: BabyStock | null; // 육아용품 대여 현황
 }) {
   const cat = categoryOf(r.category);
+  // 물품은 소분류까지 (검색 결과에 sub가 오면 그것, 아니면 같은 규칙으로 판정)
+  const subLabel = r.category === "goods" ? PERSONAL_CATEGORIES.find((c) => c.code === (r.sub ?? goodsSub(r)))?.label : null;
   const details = [
     ["분류", r.class_name],
     ["운영", r.provider],
@@ -49,6 +53,7 @@ export default function ResourceCard({
         <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2 py-0.5 font-medium text-gray-700">
           <span className="h-2 w-2 rounded-full" style={{ background: cat.color }} />
           {cat.label}
+          {subLabel && <span className="text-gray-500">· {subLabel}</span>}
         </span>
         <span
           className={`rounded-full px-2 py-0.5 font-medium ${

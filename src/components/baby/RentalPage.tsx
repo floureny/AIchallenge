@@ -56,7 +56,7 @@ export default function RentalPage() {
   return (
     <main className="flex-1 bg-gray-50 px-4 py-6 md:px-6">
       <div className="mx-auto max-w-3xl">
-        <Breadcrumb items={[{ href: "/", label: "홈" }, { href: "/share?q=육아용품", label: "나눔터" }, { label: "육아용품 대여 신청" }]} />
+        <Breadcrumb items={[{ href: "/", label: "홈" }, { href: "/share?category=goods&sub=baby", label: "나눔터" }, { label: "육아용품 대여 신청" }]} />
 
         {done ? (
           <div className="mt-4 rounded-2xl border border-primary-200 bg-white p-6">
@@ -81,7 +81,7 @@ export default function RentalPage() {
               <Link href={`/share/rent?no=${done.rental_no}`} className={secondaryBtn}>
                 대여 조회
               </Link>
-              <Link href="/share?q=육아용품" className={primaryBtn}>
+              <Link href="/share?category=goods&sub=baby" className={primaryBtn}>
                 나눔터로
               </Link>
             </div>
@@ -233,7 +233,7 @@ function RentalLookup({ initial }: { initial: string }) {
   return (
     <main className="flex-1 bg-gray-50 px-4 py-6 md:px-6">
       <div className="mx-auto max-w-2xl">
-        <Breadcrumb items={[{ href: "/", label: "홈" }, { href: "/share?q=육아용품", label: "나눔터" }, { label: "대여 조회" }]} />
+        <Breadcrumb items={[{ href: "/", label: "홈" }, { href: "/share?category=goods&sub=baby", label: "나눔터" }, { label: "대여 조회" }]} />
         <h1 className="mt-4 text-xl font-bold text-gray-900">육아용품 대여 조회</h1>
         <form
           onSubmit={(e) => {

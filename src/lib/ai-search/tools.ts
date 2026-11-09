@@ -566,7 +566,7 @@ async function findBabyItems(input: BabyInput, ctx: ToolContext) {
         ...(TRADE_ENABLED
           ? [{ label: `바꿈터에 '${name} 구해요' 글 쓰기`, href: `/trade/new?kind=wanted&category=baby&title=${encodeURIComponent(`${name} 구해요`)}` }]
           : []),
-        { label: "쓰지 않는 육아용품 기부하기", href: "/gather/new/personal" },
+        { label: "쓰지 않는 육아용품 기부하기", href: "/gather/new/personal?category=baby" },
       ],
     });
   }

@@ -4,16 +4,20 @@ import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import Explorer from "./Explorer";
 import { CATEGORIES } from "@/lib/categories";
+import { TAXONOMY, type GroupKey } from "@/lib/taxonomy";
 import type { Category } from "@/lib/types";
 
 function ShareInner({ view }: { view: "list" | "map" }) {
   const params = useSearchParams();
   const category = params.get("category");
+  const group = params.get("group");
   return (
     <Explorer
       view={view}
       initialQuery={params.get("q") ?? undefined}
       initialCategory={CATEGORIES.some((c) => c.value === category) ? (category as Category) : undefined}
+      initialSub={params.get("sub") ?? undefined}
+      initialGroup={TAXONOMY.some((g) => g.key === group) ? (group as GroupKey) : undefined}
     />
   );
 }

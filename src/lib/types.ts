@@ -12,6 +12,7 @@ export type Source = "eshare" | "seoul" | "opendata" | "private" | "local"; // l
 
 export type Resource = {
   id: string;
+  sub?: string | null; // 물품 소분류 (find_resources가 함께 준다)
   source: Source;
   external_id: string | null;
   category: Category;
@@ -58,6 +59,8 @@ export type UserLocation = {
 export type SearchParams = {
   keyword?: string;
   category?: Category;
+  categoryIn?: Category[]; // 중분류 전체 (예: 공간 = 회의실·강의실·체육시설…)
+  sub?: string; // 물품 소분류 (baby·clothes·books·tools·camping·other)
   sido?: string;
   sigungu?: string;
   source?: Source;

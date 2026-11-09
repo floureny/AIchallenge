@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { goodsSub } from "./taxonomy";
 import type { Resource, SearchParams } from "./types";
 
 export const PAGE_SIZE = 200;
@@ -25,7 +26,8 @@ export async function findResources(params: Omit<SearchParams, "near">, opts: Fi
   const limit = opts.limit ?? PAGE_SIZE;
   const { data, error } = await client.rpc("find_resources", {
     p_keyword: params.keyword?.trim() || null,
-    p_category: params.category ?? null,
+    p_category: params.category ?? (params.categoryIn?.length ? params.categoryIn.join(",") : null),
+    p_sub: params.sub ?? null,
     p_sido: params.sido ?? null,
     p_sigungu: params.sigungu?.trim() || null,
     p_source: params.source ?? null,
@@ -49,6 +51,7 @@ async function legacySearch(client: SupabaseClient, params: Omit<SearchParams, "
   query = query.order("source", { ascending: false }).order("name").limit(limit);
 
   if (params.category) query = query.eq("category", params.category);
+  else if (params.categoryIn?.length) query = query.in("category", params.categoryIn);
   if (params.source) query = query.eq("source", params.source);
   if (params.sido) query = query.eq("sido", params.sido);
   if (params.sigungu) query = query.ilike("sigungu", `%${clean(params.sigungu)}%`);
@@ -76,7 +79,7 @@ export async function previewResources(keyword: string, limit: number) {
   return findResources({ keyword }, { limit });
 }
 
-async function searchNearby({ near, category, source, keyword }: SearchParams) {
+async function searchNearby({ near, category, categoryIn, sub, source, keyword }: SearchParams) {
   const { data, error } = await supabase.rpc("nearby_resources", {
     p_lat: near!.lat,
     p_lng: near!.lng,
@@ -87,7 +90,10 @@ async function searchNearby({ near, category, source, keyword }: SearchParams) {
     p_limit: PAGE_SIZE,
   });
   if (error) throw error;
-  const items = (data ?? []) as Resource[];
+  // 내 주변 찾기 함수는 중분류(여러 분류)·물품 소분류 조건이 없어 받아 온 뒤 거른다
+  const items = ((data ?? []) as Resource[]).filter(
+    (r) => (category || !categoryIn?.length || categoryIn.includes(r.category)) && (!sub || goodsSub(r) === sub),
+  );
   return { items, total: items.length };
 }
 

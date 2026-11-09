@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
-import { CATEGORIES } from "@/lib/categories";
 import { submissionStep, SubmitError, submitResource, type SubmissionInput } from "@/lib/gather";
 import { formatOpenHours, hasInvalidTime, newRow, type OpenHoursRow } from "@/lib/open-hours";
+import { TAXONOMY } from "@/lib/taxonomy";
 import type { Category } from "@/lib/types";
 import CaptchaField, { type CaptchaHandle } from "../CaptchaField";
 import PhotoUploader from "../PhotoUploader";
@@ -16,9 +17,19 @@ const FEE_UNITS = ["30분", "1시간", "1일", "1회", "1개월"];
 const PROVIDER_TYPES = ["아파트 관리사무소", "교회·종교시설", "상가·빌딩", "학교", "공공기관", "기업", "비영리단체", "기타"];
 const EMPTY: SubmissionInput = { category: "parking", name: "", address: "", provider: "", contact: "", photos: [] };
 
+// 기관이 고르는 분류: 나눔터·모음터 공통 중분류로 묶는다 (기관 물품은 '물품' 하나)
+const ORG_GROUPS = TAXONOMY.map((g) => ({
+  key: g.key,
+  label: g.label,
+  icon: g.icon,
+  items: g.key === "goods" ? [{ category: "goods" as Category, label: "물품", icon: "📦" }] : g.items.map((i) => ({ category: i.category, label: i.label, icon: i.icon })),
+}));
+const ORG_CATEGORIES = ORG_GROUPS.flatMap((g) => g.items.map((i) => i.category));
+
 // 모음터: 기관·단체 등록 신청서
 export default function GatherForm() {
-  const [form, setForm] = useState<SubmissionInput>(EMPTY);
+  const initial = useSearchParams().get("category") as Category | null;
+  const [form, setForm] = useState<SubmissionInput>(() => ({ ...EMPTY, category: initial && ORG_CATEGORIES.includes(initial) ? initial : EMPTY.category }));
   const [hours, setHours] = useState<OpenHoursRow[]>(() => [newRow()]);
   const [free, setFree] = useState(true);
   const [feeAmount, setFeeAmount] = useState("");
@@ -105,25 +116,32 @@ export default function GatherForm() {
             </div>
 
             <Fieldset title="어떤 자원인가요?">
-              <div className="flex flex-wrap gap-2">
-                {CATEGORIES.map((c) => (
-                  <label
-                    key={c.value}
-                    className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm ${
-                      form.category === c.value ? "border-primary-500 bg-primary-50 text-primary-800" : "border-gray-300 text-gray-700"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="category"
-                      value={c.value}
-                      checked={form.category === c.value}
-                      onChange={() => setForm((f) => ({ ...f, category: c.value as Category }))}
-                      className="sr-only"
-                    />
-                    <span aria-hidden>{c.icon}</span>
-                    {c.label}
-                  </label>
+              <div className="space-y-2">
+                {ORG_GROUPS.map((g) => (
+                  <div key={g.key} role="radiogroup" aria-label={g.label} className="flex flex-wrap items-center gap-2">
+                    <span className="w-20 shrink-0 text-sm font-semibold text-gray-700">
+                      <span aria-hidden>{g.icon}</span> {g.label}
+                    </span>
+                    {g.items.map((c) => (
+                      <label
+                        key={c.category}
+                        className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-500 ${
+                          form.category === c.category ? "border-primary-500 bg-primary-50 text-primary-800" : "border-gray-300 text-gray-700"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="category"
+                          value={c.category}
+                          checked={form.category === c.category}
+                          onChange={() => setForm((f) => ({ ...f, category: c.category }))}
+                          className="sr-only"
+                        />
+                        <span aria-hidden>{c.icon}</span>
+                        {c.label}
+                      </label>
+                    ))}
+                  </div>
                 ))}
               </div>
               <Field label="자원 이름" required>

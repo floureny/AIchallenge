@@ -3,10 +3,11 @@
 import dynamic from "next/dynamic";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import ResourceCard from "./ResourceCard";
-import { CATEGORIES, categoryOf, SIDO_LIST } from "@/lib/categories";
+import { categoryOf, SIDO_LIST } from "@/lib/categories";
+import { groupCategories, groupOf, locate as locateTaxon, TAXONOMY, type GroupKey } from "@/lib/taxonomy";
 import { locateUser } from "@/lib/location";
 import { parseQuery, type ParsedQuery } from "@/lib/query-parser";
-import { countBySource, logSearch, PAGE_SIZE, searchNearbyExpanding, searchResources } from "@/lib/resources";
+import { logSearch, PAGE_SIZE, searchNearbyExpanding, searchResources } from "@/lib/resources";
 import { getWeekSummaries, hasSlots, type WeekSummary } from "@/lib/slots";
 import { getBabyStock, isBabyItem, type BabyStock } from "@/lib/baby";
 import type { Category, Resource, SearchParams, UserLocation } from "@/lib/types";
@@ -17,21 +18,25 @@ const ResourceMap = dynamic(() => import("./ResourceMap"), {
   loading: () => <div className="grid h-full place-items-center text-gray-400">지도 불러오는 중…</div>,
 });
 
-// nearby: 지역 대신 내 위치 기준으로 찾기
-type Filters = Omit<SearchParams, "near"> & { nearby?: boolean };
+// nearby: 지역 대신 내 위치 기준으로 찾기 / group: 중분류(공간·물품·교육·강좌) 전체 / sub: 물품 소분류
+type Filters = Omit<SearchParams, "near" | "categoryIn"> & { nearby?: boolean; group?: GroupKey };
 
 const NEAR = "__near";
 
-const EXAMPLES = ["주차장", "회의실", "축구할 수 있는 곳", "텐트 빌릴 곳", "부산 강당"];
+const EXAMPLES = ["광진구 주차장", "광진구 회의실", "광진구 풋살장", "광진구 텐트", "광진구 전동드릴"];
 
 // view: list = 카드형 목록 (나눔터 기본), map = 목록 + 지도 (나눔터 > 지도로 보기)
 export default function Explorer({
   initialQuery,
   initialCategory,
+  initialSub,
+  initialGroup,
   view: initialView = "list",
 }: {
   initialQuery?: string;
   initialCategory?: Category;
+  initialSub?: string;
+  initialGroup?: GroupKey;
   view?: "list" | "map";
 }) {
   const [view, setView] = useState(initialView);
@@ -45,7 +50,6 @@ export default function Explorer({
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Resource | null>(null);
   const [relaxed, setRelaxed] = useState<string | null>(null);
-  const [counts, setCounts] = useState<Awaited<ReturnType<typeof countBySource>> | null>(null);
   const [user, setUser] = useState<UserLocation | null>(null);
   const [locating, setLocating] = useState(false);
   const [locateFailed, setLocateFailed] = useState(false);
@@ -60,14 +64,16 @@ export default function Explorer({
     setSelected(null);
     setRelaxed(null);
     try {
-      const { nearby, ...params } = f;
+      const { nearby, group, ...rest } = f;
+      // 중분류만 고르면 그 아래 분류 전체 (예: 공간 = 회의실·강의실·체육시설·문화·주차장·기타 공간)
+      const params: SearchParams = { ...rest, categoryIn: !rest.category && group ? groupCategories(group) : undefined };
       const search = async (p: SearchParams) => {
         if (nearby && loc) return searchNearbyExpanding(p, loc.lat, loc.lng);
         return { ...(await searchResources(p)), radiusKm: null };
       };
 
       let result = await search(params);
-      if (queryText) logSearch({ query: queryText, category: params.category, sido: params.sido, result_count: result.total });
+      if (queryText) logSearch({ query: queryText, category: params.category ?? group, sido: params.sido, result_count: result.total });
 
       // 질문 검색에서 결과가 없으면 검색어 → 시군구 순으로 조건을 넓혀 가까운 대안을 보여 준다
       if (queryText && result.total === 0) {
@@ -147,28 +153,28 @@ export default function Explorer({
   // 페이지를 다시 열 때(뒤로가기 등)는 effect가 다시 실행되므로, 같은 요청이면 건너뛰어 화면 상태를 유지한다
   const handledRef = useRef<string | null>(null);
   useEffect(() => {
-    const key = `${initialQuery ?? ""}|${initialCategory ?? ""}`;
+    const key = `${initialQuery ?? ""}|${initialCategory ?? ""}|${initialSub ?? ""}|${initialGroup ?? ""}`;
     if (handledRef.current === key) return;
     handledRef.current = key;
 
-    countBySource().then(setCounts).catch(() => {});
     // effect 안에서 바로 상태를 바꾸지 않도록 다음 틱에 실행
     queueMicrotask(() => {
       if (initialQuery) submit(initialQuery, null);
-      else if (initialCategory) {
-        const next: Filters = { category: initialCategory };
+      else if (initialCategory || initialGroup) {
+        const found = locateTaxon(initialCategory, initialSub);
+        const next: Filters = { group: found.group?.key ?? initialGroup, category: initialCategory, sub: initialCategory === "goods" ? initialSub : undefined };
         setFilters(next);
         run(next, null);
       }
     });
-  }, [run, submit, initialQuery, initialCategory]);
+  }, [run, submit, initialQuery, initialCategory, initialSub, initialGroup]);
 
   // 조건(분류·지역·검색어·출처·내 주변)이 하나도 없으면 전체를 불러오지 않고 시작 안내로 돌아간다
   const updateFilter = (patch: Partial<Filters>, loc: UserLocation | null = user) => {
     const next = { ...filters, ...patch };
     setFilters(next);
     setParsed(null);
-    if (!(next.category || next.keyword || next.sido || next.sigungu || next.source || next.nearby)) {
+    if (!(next.group || next.category || next.sub || next.keyword || next.sido || next.sigungu || next.source || next.nearby)) {
       setStarted(false);
       setItems([]);
       setTotal(0);
@@ -192,7 +198,10 @@ export default function Explorer({
     setView(next);
     const params = new URLSearchParams();
     if (text.trim()) params.set("q", text.trim());
-    else if (filters.category) params.set("category", filters.category);
+    else if (filters.category) {
+      params.set("category", filters.category);
+      if (filters.sub) params.set("sub", filters.sub);
+    } else if (filters.group) params.set("group", filters.group);
     window.history.replaceState(null, "", `${next === "map" ? "/share/map" : "/share"}${params.size ? `?${params}` : ""}`);
   };
   const switchLabel = view === "list" ? "🗺️ 지도로 보기" : "☰ 카드 목록으로";
@@ -210,12 +219,24 @@ export default function Explorer({
         )}
         {!loading && total >= PAGE_SIZE && <span className="text-gray-400"> (상위 {PAGE_SIZE}건 표시)</span>}
       </span>
-      <button
-        onClick={switchView}
-        className="shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50"
-      >
-        {switchLabel}
-      </button>
+      <span className="flex shrink-0 items-center gap-2">
+        <select
+          aria-label="자료 출처"
+          value={filters.source ?? ""}
+          onChange={(e) => updateFilter({ source: (e.target.value || undefined) as SearchParams["source"] })}
+          className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-700"
+        >
+          <option value="">모든 출처</option>
+          <option value="eshare">공유누리</option>
+          <option value="seoul">서울시 공공예약</option>
+          <option value="opendata">공공데이터</option>
+          <option value="private">민간</option>
+          <option value="local">지자체 등록</option>
+        </select>
+        <button onClick={switchView} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50">
+          {switchLabel}
+        </button>
+      </span>
     </div>
   );
 
@@ -235,43 +256,46 @@ export default function Explorer({
     </>
   );
 
+  // 첫 화면: 중분류(공간·물품·교육·강좌)마다 소분류 타일. 모음터와 같은 분류다
   const startGuide = (
-    <div className="mx-auto max-w-3xl py-8 text-center">
-      <p className="text-lg font-semibold text-gray-900">무엇을 찾으세요?</p>
-      <p className="mt-1 text-sm text-gray-600">분류·지역·검색어 중 하나를 고르면 공유자원을 보여 드려요.</p>
-      <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {CATEGORIES.filter((c) => c.value !== "other").map((c) => (
-          <button
-            key={c.value}
-            onClick={() => updateFilter({ category: c.value })}
-            className="rounded-xl border border-gray-200 bg-white px-3 py-4 transition hover:border-primary-500 hover:bg-primary-50"
-          >
-            <span aria-hidden className="text-2xl">
-              {c.icon}
-            </span>
-            <span className="mt-1 block text-sm font-medium text-gray-800">{c.label}</span>
-          </button>
-        ))}
-        <button
-          onClick={nearMe}
-          disabled={locating}
-          className="rounded-xl border border-primary-200 bg-primary-50 px-3 py-4 transition hover:border-primary-500 disabled:opacity-60"
-        >
-          <span aria-hidden className="text-2xl">
-            📍
-          </span>
-          <span className="mt-1 block text-sm font-medium text-primary-800">{locating ? "위치 확인 중…" : "내 주변"}</span>
+    <div className="mx-auto max-w-5xl space-y-6 py-6">
+      {TAXONOMY.map((g) => (
+        <section key={g.key} aria-labelledby={`grp-${g.key}`}>
+          <div className="mb-2 flex items-baseline justify-between gap-2">
+            <h2 id={`grp-${g.key}`} className="text-lg font-bold text-gray-900">
+              <span aria-hidden>{g.icon}</span> {g.label} <span className="ml-1 text-sm font-normal text-gray-500">{g.share}</span>
+            </h2>
+            {g.items.length > 1 && (
+              <button onClick={() => updateFilter({ group: g.key, category: undefined, sub: undefined })} className="shrink-0 text-sm font-semibold text-primary-700 hover:underline">
+                {g.label} 전체 →
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {g.items.map((i) => (
+              <button
+                key={i.key}
+                onClick={() => updateFilter({ group: g.key, category: i.category, sub: i.sub })}
+                className="rounded-xl border border-gray-200 bg-white px-3 py-4 text-center transition hover:border-primary-500 hover:bg-primary-50"
+              >
+                <span aria-hidden className="text-2xl">
+                  {i.icon}
+                </span>
+                <span className="mt-1 block text-sm font-semibold text-gray-900">{i.label}</span>
+                <span className="block text-xs text-gray-500">{i.desc}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+      <div className="flex flex-wrap justify-center gap-2 pt-2">
+        <button onClick={nearMe} disabled={locating} className="rounded-full border border-primary-200 bg-primary-50 px-4 py-2 text-sm font-semibold text-primary-800 hover:border-primary-500 disabled:opacity-60">
+          📍 {locating ? "위치 확인 중…" : "내 주변에서 찾기"}
+        </button>
+        <button onClick={switchView} className="rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+          {switchLabel}
         </button>
       </div>
-      {counts && (
-        <p className="mt-5 text-xs text-gray-400">
-          공유누리 {counts.eshare.toLocaleString()} · 서울시 공공예약 {counts.seoul.toLocaleString()} · 공공데이터{" "}
-          {counts.opendata.toLocaleString()} · 민간 {counts.private.toLocaleString()}건
-        </p>
-      )}
-      <button onClick={switchView} className="mt-3 inline-block text-sm text-primary-700 underline-offset-2 hover:underline">
-        {switchLabel}
-      </button>
     </div>
   );
 
@@ -290,6 +314,12 @@ export default function Explorer({
     <div className="flex min-h-0 flex-1 flex-col">
       {/* 검색 영역 */}
       <section className="border-b border-gray-200 bg-white px-4 py-3 md:px-6 md:py-4">
+        {!started && (
+          <div className="mx-auto mb-3 max-w-3xl">
+            <h1 className="text-2xl font-bold text-gray-900 md:text-3xl">나눔터</h1>
+            <p className="mt-1 text-gray-600">공공기관·지자체·이웃이 연 공간과 물품을 찾아 빌려요. 찾는 자원의 종류를 고르거나 검색해 보세요.</p>
+          </div>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -344,54 +374,61 @@ export default function Explorer({
           </p>
         )}
 
-        {/* 필터 */}
-        <div className="mx-auto mt-3 flex max-w-5xl items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center sm:overflow-visible">
-          <button onClick={() => updateFilter({ category: undefined, keyword: undefined })} className={chip(!filters.category && !filters.keyword)}>
-            전체
-          </button>
-          {/* 모음터에 기부된 육아용품 대여 (거점 × 품목) */}
-          <button
-            onClick={() => updateFilter({ category: "goods", keyword: "육아용품" })}
-            className={chip(filters.category === "goods" && filters.keyword === "육아용품")}
-          >
-            👶 육아용품
-          </button>
-          {CATEGORIES.filter((c) => c.value !== "other").map((c) => (
-            <button
-              key={c.value}
-              onClick={() => updateFilter({ category: c.value as Category, ...(filters.keyword === "육아용품" ? { keyword: undefined } : {}) })}
-              className={chip(filters.category === c.value && filters.keyword !== "육아용품")}
-            >
-              <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: c.color }} />
-              {c.label}
-            </button>
-          ))}
-          <select
-            value={regionValue}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === NEAR) nearMe();
-              else updateFilter({ nearby: false, sido: v || undefined, sigungu: undefined });
-            }}
-            className="shrink-0 rounded-full border border-gray-500 bg-white px-3 py-1.5 text-sm"
-          >
-            <option value={NEAR}>📍 내 주변</option>
-            <option value="">{started ? "전국" : "지역 선택"}</option>
-            {SIDO_LIST.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          <select
-            value={filters.source ?? ""}
-            onChange={(e) => updateFilter({ source: (e.target.value || undefined) as SearchParams["source"] })}
-            className="shrink-0 rounded-full border border-gray-500 bg-white px-3 py-1.5 text-sm"
-          >
-            <option value="">전체 출처</option>
-            <option value="eshare">공유누리</option>
-            <option value="seoul">서울시 공공예약</option>
-            <option value="opendata">공공데이터</option>
-            <option value="private">민간</option>
-          </select>
+        {/* 분류: 중분류 탭 → 소분류 칩 (모음터와 같은 분류) */}
+        <div className="mx-auto mt-3 max-w-5xl">
+          <div role="tablist" aria-label="중분류" className="flex items-center gap-1 overflow-x-auto border-b border-gray-200">
+            {[{ key: undefined, label: "전체", icon: "🗂️" }, ...TAXONOMY].map((g) => {
+              const on = (filters.group ?? undefined) === g.key && !(g.key === undefined && filters.category);
+              return (
+                <button
+                  key={g.label}
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => updateFilter({ group: g.key as GroupKey | undefined, category: undefined, sub: undefined })}
+                  className={`shrink-0 border-b-[3px] px-4 py-2 text-sm font-semibold ${on ? "border-primary-500 text-primary-700" : "border-transparent text-gray-600 hover:text-gray-900"}`}
+                >
+                  <span aria-hidden>{g.icon}</span> {g.label}
+                </button>
+              );
+            })}
+            <span className="ml-auto shrink-0 py-1">
+              <select
+                aria-label="지역"
+                value={regionValue}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === NEAR) nearMe();
+                  else updateFilter({ nearby: false, sido: v || undefined, sigungu: undefined });
+                }}
+                className="rounded-full border border-gray-400 bg-white px-3 py-1.5 text-sm"
+              >
+                <option value={NEAR}>📍 내 주변</option>
+                <option value="">{started ? "전국" : "지역 선택"}</option>
+                {SIDO_LIST.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+            </span>
+          </div>
+          {filters.group && (groupOf(filters.group)?.items.length ?? 0) > 1 && (
+            <div className="mt-2 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap">
+              <button onClick={() => updateFilter({ category: undefined, sub: undefined })} className={chip(!filters.category)}>
+                {groupOf(filters.group)!.label} 전체
+              </button>
+              {groupOf(filters.group)!.items.map((i) => (
+                <button
+                  key={i.key}
+                  onClick={() => updateFilter({ category: i.category, sub: i.sub })}
+                  className={chip(filters.category === i.category && (filters.sub ?? undefined) === i.sub)}
+                >
+                  <span aria-hidden className="mr-1">
+                    {i.icon}
+                  </span>
+                  {i.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
