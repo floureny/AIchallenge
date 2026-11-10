@@ -7,7 +7,7 @@
 import { createClient } from "@supabase/supabase-js";
 import fs from "node:fs";
 import path from "node:path";
-import XLSX from "xlsx";
+import readXlsxFile from "read-excel-file/node";
 import { parseRegion } from "./lib/region.mjs";
 
 const { SYNC_TOKEN, NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY } = process.env;
@@ -53,9 +53,10 @@ function parseCsv(text) {
   return body.map((r) => Object.fromEntries(header.map((h, i) => [h.trim(), (r[i] ?? "").trim()])));
 }
 
-function readXlsx(file, headerRow = 0) {
-  const wb = XLSX.readFile(file);
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
+// 첫 번째 시트를 읽어 headerRow번째 줄(0부터)을 칸 이름으로
+async function readXlsx(file, headerRow = 0) {
+  const [first] = await readXlsxFile(file);
+  const rows = first.data.map((r) => r.map((v) => (v === null ? "" : v)));
   const header = rows[headerRow].map((h) => String(h).trim());
   return rows
     .slice(headerRow + 1)
@@ -148,9 +149,9 @@ const ADAPTERS = [
   },
   {
     match: /광진구_주차난 해소를 위한 유휴주차공간/,
-    convert(file) {
+    async convert(file) {
       // 1행은 영문 컬럼명, 2행이 한글 컬럼명
-      return readXlsx(file, 1).map((r) => {
+      return (await readXlsx(file, 1)).map((r) => {
         const bld = String(r["새주소-건물번호"]).replace(/-0+$/, "").replace(/^0+/, "");
         const road = r["새주소-도로명"] ? `서울특별시 광진구 ${r["새주소-도로명"]} ${bld}` : null;
         const paid = String(r["유무료"]) === "1";
@@ -364,7 +365,7 @@ for (const file of fs.readdirSync(dir).map((f) => path.join(dir, f))) {
     report.push({ file: path.basename(file), result: "변환기 없음 — 건너뜀" });
     continue;
   }
-  const rows = adapter.convert(file);
+  const rows = await adapter.convert(file);
   const stats = { file: path.basename(file), total: rows.length, dup: [], insert: 0, pending: 0, noCoords: [], geocoded: {} };
 
   for (const row of rows) {

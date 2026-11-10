@@ -21,10 +21,8 @@ type Report = {
 const TASKS = ["receive", "inspect", "sanitize", "return_check", "handover"];
 
 async function downloadXlsx(rows: Record<string, unknown>[], sheet: string, file: string) {
-  const XLSX = await import("xlsx");
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), sheet);
-  XLSX.writeFile(wb, file, { compression: true });
+  const { downloadSheets, headerOf } = await import("@/lib/admin/sheet");
+  await downloadSheets(file, [{ name: sheet, header: headerOf(rows), rows }]);
 }
 
 export default function BabyReport() {

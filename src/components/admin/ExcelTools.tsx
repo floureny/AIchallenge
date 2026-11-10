@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { adminCall, ADMIN_SOURCE_LABEL, LINK_STATE } from "@/lib/admin/client";
 import { EXPORT_COLUMNS, IMPORT_COLUMNS, parseSheet, type ParsedRow } from "@/lib/admin/excel";
+import { downloadSheets, readFirstSheet } from "@/lib/admin/sheet";
 import type { AdminSource, LinkState, ResourceFilter } from "@/lib/admin/types";
 import { categoryOf, SIDO_LIST } from "@/lib/categories";
 import type { Category } from "@/lib/types";
@@ -10,12 +11,6 @@ import { inputCls, primaryBtn } from "../ui";
 import { AdminPage, Card, selectCls, smallBtn } from "./ui";
 
 const BATCH = 200; // 저장할 때 검색 표·품질 점수도 함께 계산되므로 관리 키 8초 제한 안에 들게 작게
-// 엑셀 라이브러리는 이 화면에서만 쓰므로 필요할 때 불러온다
-const loadXlsx = () => import("xlsx");
-
-function download(wb: unknown, name: string, XLSX: typeof import("xlsx")) {
-  XLSX.writeFile(wb as import("xlsx").WorkBook, name, { compression: true });
-}
 
 export default function ExcelTools() {
   return (
@@ -64,10 +59,7 @@ function ImportPanel() {
     setFileName(file.name);
     if (!label) setLabel(file.name.replace(/\.(xlsx|xls|csv)$/i, ""));
     try {
-      const XLSX = await loadXlsx();
-      const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
-      const sheet = wb.SheetNames[0];
-      const records = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheet], { defval: "", raw: false });
+      const { sheet, records } = await readFirstSheet(file);
       if (records.length > 20000) throw new Error("한 파일에 20,000행까지 가져올 수 있어요. 나눠서 올려 주세요.");
       setParsed({ ...parseSheet(records), sheet });
     } catch (e) {
@@ -103,12 +95,11 @@ function ImportPanel() {
   };
 
   const downloadTemplate = async () => {
-    const XLSX = await loadXlsx();
-    const wb = XLSX.utils.book_new();
     const rows = [0, 1].map((i) => Object.fromEntries(IMPORT_COLUMNS.map((c) => [c.header, c.example[i]])));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows, { header: IMPORT_COLUMNS.map((c) => c.header) }), "자원목록");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(IMPORT_COLUMNS.map((c) => ({ 칸: c.header, 설명: c.note }))), "작성안내");
-    download(wb, "서로서로_자원등록_양식.xlsx", XLSX);
+    await downloadSheets("서로서로_자원등록_양식.xlsx", [
+      { name: "자원목록", header: IMPORT_COLUMNS.map((c) => c.header), rows },
+      { name: "작성안내", header: ["칸", "설명"], rows: IMPORT_COLUMNS.map((c) => ({ 칸: c.header, 설명: c.note })) },
+    ]);
   };
 
   return (
@@ -139,9 +130,9 @@ function ImportPanel() {
         <span className="block text-2xl" aria-hidden>
           📄
         </span>
-        {fileName ? <b className="text-gray-900">{fileName}</b> : "엑셀(xlsx·xls)·CSV 파일을 끌어다 놓거나 눌러서 고르세요"}
+        {fileName ? <b className="text-gray-900">{fileName}</b> : "엑셀(.xlsx)·CSV 파일을 끌어다 놓거나 눌러서 고르세요"}
       </button>
-      <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label="가져올 파일 선택" onChange={(e) => onFile(e.target.files?.[0])} />
+      <input ref={fileRef} type="file" accept=".xlsx,.csv" className="sr-only" aria-label="가져올 파일 선택" onChange={(e) => onFile(e.target.files?.[0])} />
 
       {parsed && (
         <div className="mt-4 space-y-3">
@@ -228,7 +219,6 @@ function ExportPanel() {
         if (chunk.length < 5000 || all.length >= 100_000) break;
       }
       setProgress("엑셀 만드는 중…");
-      const XLSX = await loadXlsx();
       const rows = all.map((r) => {
         const out: Record<string, unknown> = {
           ...r,
@@ -241,10 +231,10 @@ function ExportPanel() {
         };
         return Object.fromEntries(EXPORT_COLUMNS.map((c) => [c.header, out[c.key] ?? ""]));
       });
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows, { header: EXPORT_COLUMNS.map((c) => c.header) }), "자원목록");
       const stamp = new Date().toISOString().slice(0, 10);
-      download(wb, `서로서로_자원_${filter.sido ?? "전체"}_${stamp}.xlsx`, XLSX);
+      await downloadSheets(`서로서로_자원_${filter.sido ?? "전체"}_${stamp}.xlsx`, [
+        { name: "자원목록", header: EXPORT_COLUMNS.map((c) => c.header), rows },
+      ]);
       setProgress(`${all.length.toLocaleString()}건을 내려받았어요.`);
     } catch (e) {
       setProgress(null);
