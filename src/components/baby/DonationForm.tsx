@@ -76,7 +76,7 @@ export default function DonationForm() {
           <p className="mt-2 text-gray-600">
             {done.delivery === "dropoff" ? (
               <>
-                <b>{due.getMonth() + 1}월 {due.getDate()}일까지</b> {done.depot?.name}로 물품과 접수번호를 가져다주세요. 기한이 지나면 접수가 자동으로 끝나요.
+                <b>{due.getMonth() + 1}월 {due.getDate()}일까지</b> {done.depot?.name}에 물품과 접수번호를 가져다주세요. 기한이 지나면 접수가 자동으로 끝나요.
               </>
             ) : (
               <>{done.depot?.name}에서 수거 일정을 잡아 연락드려요.</>

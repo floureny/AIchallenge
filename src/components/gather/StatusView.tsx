@@ -212,7 +212,7 @@ function DonationResult({ d }: { d: Donation }) {
         )}
         {d.status === "submitted" && d.delivery === "dropoff" && (
           <p className="mt-3 rounded-lg bg-primary-50 p-3 text-sm text-primary-900">
-            📍 <b>{fmtDay(d.expires_at)}까지</b> {d.depot}({d.depot_hours})로 가져다주세요. {d.depot_address}
+            📍 <b>{fmtDay(d.expires_at)}까지</b> {d.depot}에 가져다주세요(운영 {d.depot_hours}). {d.depot_address}
           </p>
         )}
       </ProcessCard>
@@ -223,7 +223,9 @@ function DonationResult({ d }: { d: Donation }) {
             <dl className="mt-3 grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl bg-primary-50 p-3">
                 <dt className="text-sm text-gray-700">빌려 쓴 가정</dt>
-                <dd className="mt-0.5 text-2xl font-bold tabular-nums text-primary-800">{(d.rental_count ?? 0).toLocaleString()}가정</dd>
+                {/* rental_count는 반납까지 끝난 횟수. 알림·내 신청 화면과 같게 지금 빌려 쓰는 가정도 센다 */}
+                <dd className="mt-0.5 text-2xl font-bold tabular-nums text-primary-800">{((d.rental_count ?? 0) + (d.asset_status === "rented" ? 1 : 0)).toLocaleString()}가정</dd>
+                {d.asset_status === "rented" && <p className="mt-0.5 text-xs text-gray-600">지금 빌려 쓰는 1가정 포함</p>}
               </div>
               <div className="rounded-xl bg-gray-50 p-3">
                 <dt className="text-sm text-gray-700">지금 상태</dt>
@@ -286,7 +288,7 @@ function GoodsResult({ g }: { g: Goods }) {
         )}
         {g.status === "submitted" && g.delivery === "dropoff" && (
           <p className="mt-3 rounded-lg bg-primary-50 p-3 text-sm text-primary-900">
-            📍 <b>{fmtDay(g.expires_at)}까지</b> {g.depot}({g.depot_hours})로 가져다주세요. {g.depot_address}
+            📍 <b>{fmtDay(g.expires_at)}까지</b> {g.depot}에 가져다주세요(운영 {g.depot_hours}). {g.depot_address}
           </p>
         )}
       </ProcessCard>

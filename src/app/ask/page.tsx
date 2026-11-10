@@ -6,7 +6,8 @@ import AiSearch from "@/components/AiSearch";
 
 function AskInner() {
   const params = useSearchParams();
-  return <AiSearch initialQuery={params.get("q") ?? undefined} />;
+  // ?engine=alt: 같은 질문을 두 번째 모델(서버의 LLM_ALT_* 설정)로 돌려 본다 (모델 교체 시연용)
+  return <AiSearch initialQuery={params.get("q") ?? undefined} engine={params.get("engine") === "alt" ? "alt" : "main"} />;
 }
 
 // AI 검색: 자연어 질문 → 자연어 답변 + 예약 바로가기 카드

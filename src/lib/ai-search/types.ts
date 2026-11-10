@@ -7,6 +7,7 @@ export type AskRequest = {
   question: string;
   history?: AskTurn[]; // 앞선 질문·답변 (후속 질문용)
   location?: Pick<UserLocation, "lat" | "lng" | "method" | "label"> | null;
+  engine?: "main" | "alt"; // 두 번째 모델로 돌려 보기 (서버에 LLM_ALT_* 설정이 있을 때만)
 };
 
 // 추천 카드: 자원 정보 + AI가 고른 이유 + 공유누리 실시간 상세에서 확인한 상태
@@ -27,4 +28,4 @@ export type AskEvent =
   | { type: "followups"; items: string[] } // 이어서 물어볼 질문 예시 (누르면 바로 질문)
   | { type: "actions"; items: { label: string; href: string }[] } // 답변 아래 바로 가기 버튼 (예: 바꿈터 '구해요' 글쓰기)
   | { type: "error"; message: string }
-  | { type: "done"; usage?: { rounds: number; input_tokens: number; output_tokens: number; usd: number } }; // usage는 개발 환경에서만
+  | { type: "done"; model?: string; usage?: { rounds: number; input_tokens: number; output_tokens: number; usd: number } }; // usage는 개발 환경에서만

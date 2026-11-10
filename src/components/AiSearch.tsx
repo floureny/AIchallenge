@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { isBabyItem } from "@/lib/baby";
 import { applyStatusClass, bookingLabel, categoryOf, SOURCE_LABEL } from "@/lib/categories";
 import { locateUser } from "@/lib/location";
 import type { AskEvent, AskRequest, AskTurn, Recommendation } from "@/lib/ai-search/types";
@@ -15,7 +16,6 @@ const EXAMPLES = [
   "평일 저녁에 배드민턴 칠 체육관",
 ];
 
-const FOLLOW_UPS = ["더 가까운 곳은 없어?", "무료인 곳만 알려줘", "일요일에는 어디가 돼?"];
 
 type Exchange = {
   question: string;
@@ -23,12 +23,13 @@ type Exchange = {
   answer: string;
   cards: Recommendation[];
   followups: string[]; // AI가 제안한 이어서 물어볼 질문
+  model?: string; // 답한 모델 (두 번째 모델 시연 때 표시)
   actions: { label: string; href: string }[]; // 바로 가기 버튼 (예: 바꿈터 '구해요' 글쓰기)
   error: string | null;
   done: boolean;
 };
 
-export default function AiSearch({ initialQuery }: { initialQuery?: string }) {
+export default function AiSearch({ initialQuery, engine = "main" }: { initialQuery?: string; engine?: "main" | "alt" }) {
   const [text, setText] = useState("");
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [user, setUser] = useState<UserLocation | null>(null);
@@ -62,6 +63,7 @@ export default function AiSearch({ initialQuery }: { initialQuery?: string }) {
         question,
         history,
         location: loc && { lat: loc.lat, lng: loc.lng, method: loc.method, label: loc.label },
+        engine,
       };
 
       try {
@@ -92,6 +94,7 @@ export default function AiSearch({ initialQuery }: { initialQuery?: string }) {
             else if (event.type === "followups") update(index, () => ({ followups: event.items }));
             else if (event.type === "actions") update(index, () => ({ actions: event.items }));
             else if (event.type === "error") update(index, () => ({ error: event.message }));
+            else if (event.type === "done" && event.model) update(index, () => ({ model: event.model }));
           }
         }
       } catch (e) {
@@ -100,7 +103,7 @@ export default function AiSearch({ initialQuery }: { initialQuery?: string }) {
         update(index, () => ({ done: true }));
       }
     },
-    [],
+    [engine],
   );
 
   // 홈에서 넘어온 질문은 바로 묻는다. 위치 권한도 미리 요청해 둔다
@@ -184,6 +187,7 @@ export default function AiSearch({ initialQuery }: { initialQuery?: string }) {
                   key={i}
                   exchange={e}
                   isLast={i === exchanges.length - 1}
+                  showModel={engine === "alt"}
                   onFollowUp={submit}
                 />
               ))}
@@ -203,10 +207,12 @@ export default function AiSearch({ initialQuery }: { initialQuery?: string }) {
 function ExchangeView({
   exchange: e,
   isLast,
+  showModel,
   onFollowUp,
 }: {
   exchange: Exchange;
   isLast: boolean;
+  showModel: boolean;
   onFollowUp: (q: string) => void;
 }) {
   const waiting = !e.done && !e.answer;
@@ -266,20 +272,19 @@ function ExchangeView({
         )}
       </div>
 
-      {isLast && e.done && !e.error && (
+      {e.done && e.model && showModel && <p className="mt-2 text-xs text-gray-500">응답 모델: {e.model} (두 번째 모델)</p>}
+      {/* 이어 묻기는 AI가 이번 질문에 맞게 제안했을 때만 (고정 문구는 질문과 어긋나 뺐다) */}
+      {isLast && e.done && !e.error && e.followups.length > 0 && (
         <div className="mt-3">
-          {e.followups.length > 0 && <p className="mb-1.5 text-xs font-semibold text-gray-600">이렇게 이어서 물어보세요</p>}
+          <p className="mb-1.5 text-xs font-semibold text-gray-600">이렇게 이어서 물어보세요</p>
           <div className="flex flex-wrap gap-2">
-            {(e.followups.length ? e.followups : FOLLOW_UPS).map((q) => (
+            {e.followups.map((q) => (
               <button
                 key={q}
                 onClick={() => onFollowUp(q)}
-                className={`rounded-full border px-3 py-1 text-sm hover:border-primary-400 hover:text-primary-700 ${
-                  e.followups.length ? "border-primary-300 bg-primary-50 font-medium text-primary-800" : "border-gray-300 bg-white text-gray-600"
-                }`}
+                className="rounded-full border border-primary-300 bg-primary-50 px-3 py-1 text-sm font-medium text-primary-800 hover:border-primary-400 hover:text-primary-700"
               >
-                {e.followups.length ? "↳ " : ""}
-                {q}
+                ↳ {q}
               </button>
             ))}
           </div>
@@ -366,7 +371,7 @@ function RecommendationCard({ rank, item }: { rank: number; item: Recommendation
           <ReservationStatus resource={r} focusDate={item.slotDate} />
 
           <div className="mt-3 flex flex-wrap gap-2">
-            {r.booking_url ? (
+            {isBabyItem(r) ? null : r.booking_url ? (
               <a
                 href={r.booking_url}
                 target="_blank"

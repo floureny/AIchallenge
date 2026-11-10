@@ -63,7 +63,13 @@ function categoryOf(r) {
 // "2026-12-31 17:00:00.0" (한국 시간) → ISO
 const toKstIso = (s) => (s && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(s) ? `${s.slice(0, 19).replace(" ", "T")}+09:00` : null);
 const toDate = (s) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null);
-const text = (s) => (typeof s === "string" && s.trim() ? s.trim() : null);
+// 이름·주소에 섞여 오는 HTML 기호(&middot; &amp; &#183; 등)를 글자로 바꾼다
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", middot: "·", bull: "•", hellip: "…",
+  lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", ndash: "–", mdash: "—", times: "×", sim: "∼" };
+const decodeEntities = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) =>
+    e[0] === "#" ? String.fromCodePoint(parseInt(e.slice(e[1].toLowerCase() === "x" ? 2 : 1), e[1].toLowerCase() === "x" ? 16 : 10)) : ENTITIES[e.toLowerCase()] ?? m);
+const text = (s) => (typeof s === "string" && s.trim() ? decodeEntities(s).trim() || null : null);
 
 function toNumber(v) {
   const n = parseFloat(v);

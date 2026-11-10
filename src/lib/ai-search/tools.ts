@@ -1,12 +1,12 @@
-// AI 검색 도구: Claude가 호출하면 서버가 내부 DB·공유누리 상세 API에서 찾아 돌려준다 (서버 전용)
-// 웹 검색은 쓰지 않는다. Claude는 여기서 돌려준 정보로만 답한다.
-import type Anthropic from "@anthropic-ai/sdk";
+// AI 검색 도구: 모델(LLM 어댑터)이 호출하면 서버가 내부 DB·공유누리 상세 API에서 찾아 돌려준다 (서버 전용)
+// 웹 검색은 쓰지 않는다. 모델은 여기서 돌려준 정보로만 답한다.
 import { categoryOf, SOURCE_LABEL } from "../categories";
 import { fetchEshareDetails, htmlToText, type EshareDetail } from "../eshare";
 import { findResources } from "../resources";
 import { TRADE_ENABLED } from "../features";
 import { serverSupabase } from "../server-guard";
 import type { Category, Resource } from "../types";
+import type { ToolSpec } from "./llm";
 import type { AskEvent, AskRequest, Recommendation } from "./types";
 
 // 한 번의 질문 처리 동안 쓰는 상태
@@ -19,7 +19,8 @@ export type ToolContext = {
 
 const CATEGORY_VALUES: Category[] = ["parking", "meeting", "lecture", "sports", "culture", "goods", "education"];
 
-export const TOOLS: Anthropic.Beta.BetaTool[] = [
+// 도구 정의(JSON Schema)는 모델과 무관하게 같은 것을 쓴다 (어댑터가 각 모델 형식으로 바꿈)
+export const TOOLS: ToolSpec[] = [
   {
     name: "search_resources",
     description:
@@ -28,7 +29,6 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
       "결과가 5건 이상 모일 때까지 범위를 넓힌다. 지역도 위치도 없을 때만 전국에서 찾는다. 결과마다 어느 범위에서 찾았는지(scope)가 붙는다. " +
       "keyword는 자원 이름·주소에 들어갈 짧은 단어 하나가 가장 잘 맞는다(예: 풋살, 테니스, 세미나실). " +
       "결과가 0건일 때만 비슷한 다른 단어(예: 풋살 → 축구장)로 한 번 더 호출하라.",
-    strict: true,
     input_schema: {
       type: "object",
       properties: {
@@ -53,7 +53,6 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
       "자원의 상세 정보를 확인한다. 공유누리 자원은 공유누리 API에서 지금 바로 조회해 현재 신청 가능 여부, 무료 여부, " +
       "운영기관, 소개글(운영시간·요금·신청기간·이용 대상이 적혀 있음)을 돌려준다. 서울시 공공예약 자원은 접수 상태(apply_status), " +
       "접수 기간, 이용 기간, 이용 시간, 상세 설명을 돌려준다. 추천 전에 반드시 확인하라. 한 번에 최대 6개.",
-    strict: true,
     input_schema: {
       type: "object",
       properties: {
@@ -70,7 +69,6 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
       "빈 시간은 시연용 예시 데이터다. 시설마다 빈 칸이 가장 많은 예약 서비스 하나를 돌려준다. " +
       "조건에 맞는 빈 시간이 없으면 도구가 스스로 한 단계만 넓혀 찾고(구 → 서울 전체, 하루 → 가까운 다른 날, 기간 → 비슷한 종목) expanded로 알려 준다. " +
       "결과를 받은 뒤 다른 조건으로 다시 호출하지 않는다.",
-    strict: true,
     input_schema: {
       type: "object",
       properties: {
@@ -86,16 +84,15 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
     },
   },
   {
-    name: "find_baby_items",
+    name: "find_rental_items",
     description:
-      "광진구 육아용품 모음터(주민 기부 물품을 지자체가 검수·소독해 빌려주는 대여 물품)에서 품목을 보유한 거점과 지금 대여 가능한 수를 찾는다. " +
-      "유모차·아기침대·보행기·바운서·아기식탁의자·아기띠·카시트 같은 육아용품을 빌리려는 질문에 쓴다. 시연용 가상 데이터이고 거점 이름은 가칭이다. " +
-      "보유하지 않은 품목이면 places가 비어 있다. 찾은 결과는 지자체 수요 리포트에 개인정보 없이 기록된다.",
-    strict: true,
+      "광진구 모음터 대여 물품(주민 기부 물품을 지자체가 검수·소독해 빌려주는 물품)에서 품목을 보유한 거점과 지금 대여 가능한 수를 찾는다. " +
+      "육아용품(유모차·아기침대·보행기·카시트 등)뿐 아니라 교복·한복 같은 의류, 공구, 텐트·캠핑용품, 도서 등 물품을 빌리려는 질문이면 품목과 관계없이 먼저 쓴다. " +
+      "시연용 가상 데이터이고 거점 이름은 가칭이다. 보유하지 않은 품목이면 places가 비어 있다. 찾은 결과는 지자체 수요 리포트에 개인정보 없이 기록된다.",
     input_schema: {
       type: "object",
       properties: {
-        item: { type: "string", description: "품목 한 단어 (예: 유모차, 보행기, 카시트)" },
+        item: { type: "string", description: "품목 한 단어 (예: 유모차, 카시트, 텐트, 교복, 전동드릴)" },
         sigungu: { type: ["string", "null"], description: "구 (예: 광진구). 없으면 null" },
         question: { type: "string", description: "사용자 질문 원문 (수요 기록용)" },
       },
@@ -108,7 +105,6 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
     description:
       "사용자가 이어서 물어볼 만한 질문 예시를 화면에 버튼으로 보여 준다. 누르면 그대로 다음 질문이 된다. " +
       "찾는 결과가 없거나 범위를 넓혀 찾았을 때 꼭 호출하고, 그 밖에는 필요할 때만. 답변 글을 쓰기 전에 호출한다.",
-    strict: true,
     input_schema: {
       type: "object",
       properties: {
@@ -127,7 +123,6 @@ export const TOOLS: Anthropic.Beta.BetaTool[] = [
     description:
       "최종 추천 자원을 사용자 화면에 예약 버튼이 있는 카드로 보여 준다. 답변 글을 쓰기 전에 한 번 호출한다. " +
       "추천 순서대로 1~5개. 알맞은 자원이 하나도 없으면 호출하지 않는다.",
-    strict: true,
     input_schema: {
       type: "object",
       properties: {
@@ -278,7 +273,13 @@ async function searchResources(input: SearchInput, ctx: ToolContext) {
       (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity),
   );
   const items = found.slice(0, MAX_RETURN);
-  for (const r of items) ctx.resources.set(r.id, r);
+  // 거리는 GPS 위치로 '내 주변'을 찾을 때만 보여 준다.
+  // IP 추정 위치(시·구가 틀릴 수 있음)나 질문에 지역이 있을 때는 '229km' 같은 엉뚱한 거리가 붙지 않게 지운다.
+  const showDistance = loc?.method === "gps" && !input.sido && !input.sigungu;
+  for (const r of items) {
+    if (!showDistance) delete r.distance_km;
+    ctx.resources.set(r.id, r);
+  }
 
   return {
     searched: tried, // 어떤 범위를 차례로 찾았고 각각 몇 건이 새로 나왔는지
@@ -482,7 +483,8 @@ async function findOpenSlots(input: SlotInput, ctx: ToolContext) {
     full_places: rows.length - open.length, // 운영은 하지만 빈 시간이 하나도 없는 시설 수
     places: open.flatMap((row) => {
       const r = byId.get(row.resource_id);
-      if (!r) return [];
+      // 예시 시간대를 만든 뒤 예약마감·접수종료로 바뀐 서비스는 빈 시간을 보여 주지 않는다
+      if (!r || (r.apply_status && r.apply_status !== "접수중")) return [];
       // 날짜별 빈 시간 (붙어 있는 칸은 합쳐서)
       const byDate: Record<string, string[]> = {};
       for (const s of row.slots) {
@@ -515,7 +517,7 @@ async function findOpenSlots(input: SlotInput, ctx: ToolContext) {
   };
 }
 
-// ---------- find_baby_items (육아용품 모음터, 시연용 가상 데이터) ----------
+// ---------- find_rental_items (모음터 대여 물품 전체, 시연용 가상 데이터) ----------
 
 type BabyInput = { item: string; sigungu: string | null; question: string };
 type BabyRow = {
@@ -536,7 +538,7 @@ type BabyRow = {
 async function findBabyItems(input: BabyInput, ctx: ToolContext) {
   const word = (input.item ?? "").replace(/[^가-힣a-zA-Z0-9 ]/g, "").trim().slice(0, 30);
   const sigungu = input.sigungu?.trim() || null;
-  ctx.emit({ type: "status", text: `${sigungu ?? "모음터"} 육아용품 대여 물품에서 ${word} 찾는 중` });
+  ctx.emit({ type: "status", text: `${sigungu ?? "모음터"} 대여 물품에서 ${word} 찾는 중` });
 
   const { data, error } = await serverSupabase.rpc("baby_find", { p_item: word, p_sigungu: sigungu });
   if (error) throw error;
@@ -566,7 +568,7 @@ async function findBabyItems(input: BabyInput, ctx: ToolContext) {
         ...(TRADE_ENABLED
           ? [{ label: `바꿈터에 '${name} 구해요' 글 쓰기`, href: `/trade/new?kind=wanted&category=baby&title=${encodeURIComponent(`${name} 구해요`)}` }]
           : []),
-        { label: "쓰지 않는 육아용품 기부하기", href: "/gather/new/personal?category=baby" },
+        { label: "쓰지 않는 물품 기부하기", href: "/gather/new/personal" },
       ],
     });
   }
@@ -574,7 +576,7 @@ async function findBabyItems(input: BabyInput, ctx: ToolContext) {
   const { data: offered } = await serverSupabase.rpc("baby_find", { p_item: "", p_sigungu: sigungu });
   return {
     data_kind: "sample",
-    note: "광진구 육아용품 모음터의 시연용 가상 데이터(거점 이름은 가칭). 답변에 한 번 밝힐 것.",
+    note: "광진구 모음터 대여 물품의 시연용 가상 데이터(거점 이름은 가칭). 답변에 한 번 밝힐 것. 수량은 이 결과가 정확하니 예약 페이지에서 확인하라고 하지 말 것.",
     held: rows.length > 0, // 이 품목을 가진 거점이 있는지
     available_total: available,
     places: rows.map((r) => ({
@@ -591,7 +593,7 @@ async function findBabyItems(input: BabyInput, ctx: ToolContext) {
     })),
     // 보유하지 않은 품목일 때 바꿔 물어볼 만한 품목
     offered_items: [...new Set(((offered ?? []) as BabyRow[]).map((r) => r.item_name))],
-    alternatives_shown: available === 0 ? [...(TRADE_ENABLED ? ["바꿈터 '구해요' 글쓰기 버튼"] : []), "육아용품 기부 버튼"] : [],
+    alternatives_shown: available === 0 ? [...(TRADE_ENABLED ? ["바꿈터 '구해요' 글쓰기 버튼"] : []), "물품 기부 버튼"] : [],
   };
 }
 
@@ -637,7 +639,8 @@ export async function runTool(name: string, input: unknown, ctx: ToolContext): P
       return showRecommendations(input as Parameters<typeof showRecommendations>[0], ctx);
     case "find_open_slots":
       return findOpenSlots(input as SlotInput, ctx);
-    case "find_baby_items":
+    case "find_rental_items":
+    case "find_baby_items": // 예전 이름
       return findBabyItems(input as BabyInput, ctx);
     case "suggest_followups": {
       const questions = ((input as { questions: string[] }).questions ?? [])

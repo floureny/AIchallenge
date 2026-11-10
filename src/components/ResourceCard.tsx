@@ -1,3 +1,4 @@
+import { isBabyItem } from "@/lib/baby";
 import { applyStatusClass, bookingLabel, categoryOf, SOURCE_LABEL } from "@/lib/categories";
 import type { BabyStock } from "@/lib/baby";
 import type { WeekSummary } from "@/lib/slots";
@@ -118,7 +119,8 @@ export default function ResourceCard({
               {" · "}
               {r.data_date ? `자료 기준 ${formatDate(r.data_date)}` : `갱신 ${formatDate(r.synced_at ?? r.updated_at)}`}
             </span>
-            {r.booking_url && (
+            {/* 모음터 대여 물품은 대여 현황 칸의 [대여 신청] 버튼 하나만 둔다 */}
+            {r.booking_url && !isBabyItem(r) && (
               <a
                 href={r.booking_url}
                 target="_blank"

@@ -28,6 +28,12 @@ const TARGETS = [
   // 030000 연구·실험장비(약 7.7만 건)는 생활 공유자원이 아니어서 제외
 ];
 
+// 이름·주소에 섞여 오는 HTML 기호(&middot; &amp; &#183; 등)를 글자로 바꾼다
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", middot: "·", bull: "•", hellip: "…",
+  lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", ndash: "–", mdash: "—", times: "×", sim: "∼" };
+const decodeEntities = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) =>
+    e[0] === "#" ? String.fromCodePoint(parseInt(e.slice(e[1].toLowerCase() === "x" ? 2 : 1), e[1].toLowerCase() === "x" ? 16 : 10)) : ENTITIES[e.toLowerCase()] ?? m);
 // 예약·이미지 주소: 앞뒤 공백·탭과 HTML 기호(&amp;)를 정리 (DB의 private.clean_url과 같다)
 const cleanUrl = (s) => (typeof s === "string" ? s.trim().replace(/&amp;/g, "&") || null : null);
 
@@ -45,10 +51,10 @@ function toRow(item, category) {
   return {
     external_id: item.rsrcNo,
     category,
-    name: (item.rsrcNm ?? "").trim() || "(이름 없음)",
+    name: decodeEntities(item.rsrcNm ?? "").trim() || "(이름 없음)",
     zip: item.zip ?? null,
-    address: item.addr ?? null,
-    address_detail: item.daddr ?? null,
+    address: item.addr ? decodeEntities(item.addr) : null,
+    address_detail: item.daddr ? decodeEntities(item.daddr) : null,
     sido,
     sigungu,
     lat,

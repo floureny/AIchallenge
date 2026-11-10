@@ -36,7 +36,7 @@ const CARDS: { kind: Kind; icon: string; title: string; desc: string; label: str
 const DEMO: { no: string; kind: Kind; label: string }[] = [
   { no: "GK3I4B4", kind: "apply", label: "아이스박스 · 나눔 종료, 이웃 5회 이용" },
   { no: "GB4K7Z1", kind: "apply", label: "유아 자전거 · 담당자 승인 대기" },
-  { no: "D3A7K21", kind: "apply", label: "유모차 기부 · 세 가정에서 사용" },
+  { no: "D3A7K21", kind: "apply", label: "유모차 기부 · 3가정에서 사용" },
   { no: "S7J2A101", kind: "apply", label: "교회 주차장 · 나눔터 공개" },
   { no: "R8H2T61", kind: "rental", label: "유모차 대여 · 대여중" },
 ];

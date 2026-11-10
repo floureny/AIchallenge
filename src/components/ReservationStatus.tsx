@@ -71,7 +71,11 @@ function SlotStatus({ resource, summary, focusDate, compact, external = false }:
   const today = kstToday();
   // 물어본 날이 이번 주 밖이면 그날이 가운데 오게
   const from = focusDate && focusDate > kstToday(6) ? shiftDate(focusDate, -3) : today;
-  const week = useWeekSummary(resource, from, summary, external);
+  const loaded = useWeekSummary(resource, from, summary, external);
+  // 시간대(예시)는 하루 한 번 만들고 접수 상태는 그 뒤 동기화로 바뀔 수 있다.
+  // 지금 접수중이 아니면(예약마감 등) 예시 빈 칸을 모두 '마감'으로 보여 준다.
+  const closedNow = !!resource.apply_status && resource.apply_status !== "접수중";
+  const week = loaded && closedNow ? { ...loaded, days: loaded.days.map((d) => ({ ...d, free: 0 })) } : loaded;
   const [picked, setPicked] = useState<string | null>(null);
 
   if (!hasSlots(resource)) {
@@ -112,7 +116,7 @@ function SlotStatus({ resource, summary, focusDate, compact, external = false }:
         {sample && <SampleBadge />}
       </div>
       <WeekStrip days={week.days} selected={compact ? null : selected} onPick={compact ? undefined : setPicked} focusDate={focusDate ?? null} />
-      {!compact && <DayTimeline resourceId={resource.id} date={selected} sample={sample} />}
+      {!compact && <DayTimeline resourceId={resource.id} date={selected} sample={sample} closed={closedNow} />}
     </div>
   );
 }
@@ -192,7 +196,7 @@ function WeekStrip({
 }
 
 // 하루 시간 막대
-export function DayTimeline({ resourceId, date, sample }: { resourceId: string; date: string; sample: boolean }) {
+export function DayTimeline({ resourceId, date, sample, closed = false }: { resourceId: string; date: string; sample: boolean; closed?: boolean }) {
   const [state, setState] = useState<{ key: string; slots: Slot[] | null } | null>(null);
   const key = `${resourceId}|${date}`;
   useEffect(() => {
@@ -204,7 +208,8 @@ export function DayTimeline({ resourceId, date, sample }: { resourceId: string; 
       alive = false;
     };
   }, [resourceId, date, key]);
-  const slots = state?.key === key ? state.slots : undefined;
+  const raw = state?.key === key ? state.slots : undefined;
+  const slots = closed && raw ? raw.map((s) => ({ ...s, status: s.status === "available" ? ("booked" as const) : s.status })) : raw;
   const l = dayLabel(date);
 
   if (slots === undefined) return <p className="mt-2 h-16 animate-pulse rounded-lg bg-gray-100" aria-label="시간대 불러오는 중" />;

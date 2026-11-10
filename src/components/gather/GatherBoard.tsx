@@ -134,7 +134,7 @@ export default function GatherBoard() {
           ) : recent.length === 0 ? (
             <p className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">아직 공개된 자원이 없어요. 첫 번째로 나눠 주세요!</p>
           ) : (
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {recent.map((r) => {
                 const sub = r.category === "goods" ? PERSONAL_CATEGORIES.find((c) => c.code === r.sub) : null;
                 return (
