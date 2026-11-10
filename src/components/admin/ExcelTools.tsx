@@ -9,7 +9,7 @@ import type { Category } from "@/lib/types";
 import { inputCls, primaryBtn } from "../ui";
 import { AdminPage, Card, selectCls, smallBtn } from "./ui";
 
-const BATCH = 500;
+const BATCH = 200; // 저장할 때 검색 표·품질 점수도 함께 계산되므로 관리 키 8초 제한 안에 들게 작게
 // 엑셀 라이브러리는 이 화면에서만 쓰므로 필요할 때 불러온다
 const loadXlsx = () => import("xlsx");
 
@@ -40,9 +40,23 @@ function ImportPanel() {
   const [progress, setProgress] = useState<string | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const valid = parsed?.rows.filter((r) => r.errors.length === 0) ?? [];
-  const invalid = parsed?.rows.filter((r) => r.errors.length > 0) ?? [];
-  const shown = (onlyErrors ? invalid : parsed?.rows ?? []).slice(0, 100);
+  // 내보낸 파일을 다시 올릴 때: 공유누리·서울시 자료나 다른 출처 행을 고른 출처로 넣으면 같은 자원이 둘로 생기므로 막는다
+  const checked = (parsed?.rows ?? []).map((r) =>
+    r.origin && r.origin !== ADMIN_SOURCE_LABEL[source]
+      ? {
+          ...r,
+          errors: [
+            ...r.errors,
+            r.origin === ADMIN_SOURCE_LABEL.eshare || r.origin === ADMIN_SOURCE_LABEL.seoul
+              ? `${r.origin} 자료는 매일 동기화로 갱신돼 가져올 수 없어요`
+              : `출처가 '${r.origin}'인 행이에요 (등록 출처를 바꾸거나 행을 빼 주세요)`,
+          ],
+        }
+      : r,
+  );
+  const valid = checked.filter((r) => r.errors.length === 0);
+  const invalid = checked.filter((r) => r.errors.length > 0);
+  const shown = (onlyErrors ? invalid : checked).slice(0, 100);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
@@ -178,7 +192,7 @@ function ImportPanel() {
               </tbody>
             </table>
           </div>
-          {(onlyErrors ? invalid : parsed.rows).length > 100 && <p className="text-xs text-gray-500">처음 100행만 보여요.</p>}
+          {(onlyErrors ? invalid : checked).length > 100 && <p className="text-xs text-gray-500">처음 100행만 보여요.</p>}
           <button disabled={!valid.length || !!progress} onClick={runImport} className={`${primaryBtn} w-full py-3 text-base`}>
             {progress ?? `${ADMIN_SOURCE_LABEL[source]} 자원으로 ${valid.length.toLocaleString()}행 가져오기${invalid.length ? ` (오류 ${invalid.length}행 제외)` : ""}`}
           </button>

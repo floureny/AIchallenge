@@ -32,6 +32,7 @@ export async function eshareFetch(path, body = { pageNo: 1, numOfRows: 100 }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(30_000), // 응답 없이 멈추는 경우 대비
       });
       const text = await res.text();
       let json;
@@ -46,8 +47,9 @@ export async function eshareFetch(path, body = { pageNo: 1, numOfRows: 100 }) {
       if (json.resultCode !== "OK") throw new Error(`${json.resultCode} ${json.resultMsg}`);
       return json;
     } catch (err) {
-      if (err instanceof NotAuthorizedError || attempt >= 3) throw err;
-      await new Promise((r) => setTimeout(r, 1000 * attempt));
+      // 공유누리 서버가 연결을 끊는 일이 있어(해외 IP·동시 요청) 2·4·8·16초 쉬며 5번까지 다시
+      if (err instanceof NotAuthorizedError || attempt >= 5) throw err;
+      await new Promise((r) => setTimeout(r, 2000 * 2 ** (attempt - 1)));
     }
   }
 }

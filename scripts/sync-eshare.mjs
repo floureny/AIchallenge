@@ -122,11 +122,23 @@ try {
     console.log(`[${target.code} ${target.category}] ${first.resultCount}건, ${pages}페이지`);
 
     let done = 0;
-    const CONCURRENCY = 4;
+    const CONCURRENCY = 2; // 공유누리 서버가 연결을 끊지 않게 동시 요청을 줄인다
     for (let start = 1; start <= pages; start += CONCURRENCY) {
       const pageNos = [];
       for (let p = start; p < start + CONCURRENCY && p <= pages; p++) pageNos.push(p);
-      const results = await Promise.all(pageNos.map((p) => (p === 1 ? first : fetchPage(target.code, p))));
+      // 다시 시도해도 안 되는 쪽은 건너뛰고 계속한다 (받은 수가 95% 미만이면 아래에서 '빠진 자원 숨김'을 하지 않음)
+      const results = (
+        await Promise.all(
+          pageNos.map((p) =>
+            p === 1
+              ? first
+              : fetchPage(target.code, p).catch((err) => {
+                  console.warn(`\n  ⚠ ${target.code} ${p}쪽 건너뜀: ${err.message}`);
+                  return null;
+                }),
+          ),
+        )
+      ).filter(Boolean);
 
       // 같은 배치 안 중복 rsrcNo 제거 (ON CONFLICT 오류 방지)
       const byId = new Map();

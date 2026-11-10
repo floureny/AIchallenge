@@ -40,12 +40,17 @@ const HEADER_MAP = new Map<string, keyof ImportRow>(
   IMPORT_COLUMNS.flatMap((c) => [c.header, ...(c.aliases ?? [])].map((h) => [norm(h), c.key] as const)),
 );
 
-export type ParsedRow = { row: ImportRow; errors: string[] };
+// origin: 내보낸 파일의 '출처' 칸 (가져올 때 고른 등록 출처와 다르면 막는다)
+export type ParsedRow = { row: ImportRow; errors: string[]; origin?: string };
+
+// 내보내기 파일에만 있는 칸: 가져오기에는 쓰지 않지만 '알 수 없는 칸' 경고는 띄우지 않는다
+const EXPORT_ONLY = new Set(["출처", "표출상태", "품질점수(%)", "비어 있는 항목", "마지막갱신", "갱신필요", "링크상태", "서로서로ID"].map(norm));
 
 // 시트 한 장(첫 줄 = 칸 이름) → 검증한 행 목록
 export function parseSheet(records: Record<string, unknown>[]): { rows: ParsedRow[]; unknownHeaders: string[] } {
   const headers = Object.keys(records[0] ?? {});
-  const unknownHeaders = headers.filter((h) => !HEADER_MAP.has(norm(h)));
+  const unknownHeaders = headers.filter((h) => !HEADER_MAP.has(norm(h)) && !EXPORT_ONLY.has(norm(h)));
+  const originHeader = headers.find((h) => norm(h) === "출처");
   const rows: ParsedRow[] = [];
   records.forEach((rec, i) => {
     const raw: Record<string, string> = {};
@@ -53,7 +58,12 @@ export function parseSheet(records: Record<string, unknown>[]): { rows: ParsedRo
       const key = HEADER_MAP.get(norm(h));
       if (key && v !== null && v !== undefined && String(v).trim() !== "") raw[key] = String(v).trim();
     }
-    if (Object.keys(raw).length) rows.push(toImportRow(raw, i + 2)); // 엑셀 행 번호 (1행은 칸 이름), 빈 줄은 건너뜀
+    if (Object.keys(raw).length) {
+      // 엑셀 행 번호 (1행은 칸 이름), 빈 줄은 건너뜀
+      const parsed = toImportRow(raw, i + 2);
+      const origin = originHeader ? String(rec[originHeader] ?? "").trim() : "";
+      rows.push(origin ? { ...parsed, origin } : parsed);
+    }
   });
   return { rows, unknownHeaders };
 }
