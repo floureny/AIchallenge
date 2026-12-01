@@ -47,6 +47,9 @@ export const ADMIN_FUNCTIONS = [
   // 모음터 통합 접수함 (0020)
   "admin_gather_inbox",
   "admin_gather_summary",
+  // Open API 인증키 (0033)
+  "admin_openapi_keys",
+  "admin_openapi_set_key",
 ] as const;
 export type AdminFunction = (typeof ADMIN_FUNCTIONS)[number];
 
@@ -55,7 +58,7 @@ export const isMockMode = () => process.env.ADMIN_DATA_MODE !== "db";
 // 모음터(육아용품·개인 물품·기관 신청)는 예시 데이터 모드에서도 항상 실제 DB를 쓴다.
 // 통합 접수함이 실제 DB를 읽으므로, 기관 신청 상세·처리도 같은 데이터를 봐야 한다.
 const LIVE_FUNCTIONS = new Set<string>(["admin_get_application", "admin_set_application_status", "admin_publish_submission", "admin_list_applications"]);
-const isLiveFunction = (fn: string) => fn.startsWith("admin_baby_") || fn.startsWith("admin_gather_") || LIVE_FUNCTIONS.has(fn);
+const isLiveFunction = (fn: string) => fn.startsWith("admin_baby_") || fn.startsWith("admin_gather_") || fn.startsWith("admin_openapi_") || LIVE_FUNCTIONS.has(fn);
 
 export class AdminRpcError extends Error {}
 

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { TRADE_ENABLED } from "@/lib/features";
+import OpenApiSection from "./openapi/OpenApiSection";
 
 // 시연 데이터가 있는 질문 (서울 광진구). 카시트는 대여 물품이 없어 '재고 없음 → 대안 안내' 장면이 나온다
 const EXAMPLES = [
@@ -82,6 +83,8 @@ export default function Dashboard() {
           )}
         </section>
 
+        {/* 서울시 체육시설 예약 정보 Open API */}
+        <OpenApiSection />
       </div>
     </main>
   );

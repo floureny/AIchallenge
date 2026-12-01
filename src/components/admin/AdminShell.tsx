@@ -35,6 +35,7 @@ const NAV: NavItem[] = [
   { href: "/admin/links", label: "링크 점검", icon: "🔗" },
   { href: "/admin/duplicates", label: "중복 병합", icon: "🧩" },
   { href: "/admin/sync", label: "동기화 상태", icon: "🔄" },
+  { href: "/admin/openapi", label: "Open API 인증키", icon: "🔑" },
 ];
 
 const INDENT = ["", "lg:pl-6", "lg:pl-10"];

@@ -5,6 +5,7 @@ const LINKS = [
   { href: "/guide", label: "이용안내" },
   { href: "/privacy", label: "개인정보처리방침", strong: true },
   { href: "/copyright", label: "저작권정책" },
+  { href: "/openapi", label: "Open API" },
   { href: "/admin", label: "관리자" },
 ];
 
