@@ -247,7 +247,7 @@ export function DayTimeline({ resourceId, date, sample, closed = false }: { reso
           return (
             <div
               key={s.start}
-              title={`${fmtRange(s)} ${isFree ? "빈 시간" : "예약됨"}${sample ? " (예시)" : ""}`}
+              title={`${fmtRange(s)} ${isFree ? "빈 시간" : s.status === "closed" ? "지난 시간" : "예약됨"}${sample ? " (예시)" : ""}`}
               className="absolute inset-y-1 flex items-center justify-center overflow-hidden rounded-[4px] text-[11px] font-bold text-white"
               style={{ left: `calc(${pos(a)} + 1px)`, width: `calc(${((b - a) / span) * 100}% - 2px)`, background: isFree ? FREE : HATCH }}
             >

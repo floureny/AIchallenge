@@ -66,7 +66,7 @@ export const ENDPOINTS: Endpoint[] = [
     title: "날짜·시간별 예약 현황",
     method: "GET",
     path: "/api/openapi/v1/sports/{id}/slots",
-    desc: "서비스 하나의 시간칸을 날짜순으로 줍니다. 오늘부터 14일치가 있으며 매일 0시 10분에 새로 만들어집니다.",
+    desc: "서비스 하나의 시간칸을 날짜순으로 줍니다. 오늘부터 14일치가 있으며 매일 0시 10분에 새로 만들어집니다. 상태는 available(빈 시간)·booked(예약됨)·closed(이미 지난 시간)입니다.",
     params: [
       { name: "{id}", required: true, desc: "목록 응답의 id (주소 안에 넣음)" },
       { name: "from", desc: "시작일 YYYY-MM-DD (기본 오늘)", example: "2026-12-05" },
