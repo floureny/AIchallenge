@@ -32,7 +32,7 @@ const CARDS: { kind: Kind; icon: string; title: string; desc: string; label: str
   },
 ];
 
-// 시연용 가상 데이터의 번호 (눌러서 바로 조회)
+// 내부 테스트용 가상 데이터의 번호 (눌러서 바로 조회)
 const DEMO: { no: string; kind: Kind; label: string }[] = [
   { no: "GK3I4B4", kind: "apply", label: "아이스박스 · 나눔 종료, 이웃 5회 이용" },
   { no: "GB4K7Z1", kind: "apply", label: "유아 자전거 · 담당자 승인 대기" },
@@ -55,7 +55,7 @@ export default function MyHome() {
 
         <section aria-labelledby="demo-h" className="rounded-2xl border border-dashed border-gray-300 bg-white p-5">
           <h2 id="demo-h" className="font-bold text-gray-900">
-            🧪 시연용 예시 번호로 둘러보기
+            🧪 테스트용 예시 번호로 둘러보기
           </h2>
           <p className="mt-1 text-sm text-gray-600">가상 데이터예요. 누르면 바로 조회 화면으로 가요.</p>
           <ul className="mt-3 flex flex-wrap gap-2">

@@ -66,7 +66,7 @@ export const TOOLS: ToolSpec[] = [
     name: "find_open_slots",
     description:
       "서울시 공공서비스예약의 체육시설(풋살·축구·테니스·농구·배드민턴·족구·야구·탁구·체육관 등)에서 날짜·시간대별 빈 시간을 찾는다. " +
-      "빈 시간은 시연용 예시 데이터다. 시설마다 빈 칸이 가장 많은 예약 서비스 하나를 돌려준다. " +
+      "빈 시간은 내부 테스트용 예시 데이터다. 시설마다 빈 칸이 가장 많은 예약 서비스 하나를 돌려준다. " +
       "조건에 맞는 빈 시간이 없으면 도구가 스스로 한 단계만 넓혀 찾고(구 → 서울 전체, 하루 → 가까운 다른 날, 기간 → 비슷한 종목) expanded로 알려 준다. " +
       "결과를 받은 뒤 다른 조건으로 다시 호출하지 않는다.",
     input_schema: {
@@ -88,7 +88,7 @@ export const TOOLS: ToolSpec[] = [
     description:
       "광진구 모음터 대여 물품(주민 기부 물품을 지자체가 검수·소독해 빌려주는 물품)에서 품목을 보유한 거점과 지금 대여 가능한 수를 찾는다. " +
       "육아용품(유모차·아기침대·보행기·카시트 등)뿐 아니라 교복·한복 같은 의류, 공구, 텐트·캠핑용품, 도서 등 물품을 빌리려는 질문이면 품목과 관계없이 먼저 쓴다. " +
-      "시연용 가상 데이터이고 거점 이름은 가칭이다. 보유하지 않은 품목이면 places가 비어 있다. 찾은 결과는 지자체 수요 리포트에 개인정보 없이 기록된다.",
+      "내부 테스트용 가상 데이터이고 거점 이름은 가칭이다. 보유하지 않은 품목이면 places가 비어 있다. 찾은 결과는 지자체 수요 리포트에 개인정보 없이 기록된다.",
     input_schema: {
       type: "object",
       properties: {
@@ -477,7 +477,7 @@ async function findOpenSlots(input: SlotInput, ctx: ToolContext) {
 
   return {
     data_kind: "sample",
-    note: "빈 시간은 시연용 예시 데이터다. 답변에 이 점을 한 번 밝히고, 실제 빈자리는 예약 페이지에서 확인하라고 안내할 것.",
+    note: "빈 시간은 내부 테스트용 예시 데이터다. 답변에 이 점을 한 번 밝히고, 실제 빈자리는 예약 페이지에서 확인하라고 안내할 것.",
     searched: { period, sport: input.sport, area: sigungu ?? "서울 전체", time: tf || tt ? `${tf ?? ""}~${tt ?? ""}` : "하루 전체" },
     expanded,
     full_places: rows.length - open.length, // 운영은 하지만 빈 시간이 하나도 없는 시설 수
@@ -517,7 +517,7 @@ async function findOpenSlots(input: SlotInput, ctx: ToolContext) {
   };
 }
 
-// ---------- find_rental_items (모음터 대여 물품 전체, 시연용 가상 데이터) ----------
+// ---------- find_rental_items (모음터 대여 물품 전체, 내부 테스트용 가상 데이터) ----------
 
 type BabyInput = { item: string; sigungu: string | null; question: string };
 type BabyRow = {
@@ -576,7 +576,7 @@ async function findBabyItems(input: BabyInput, ctx: ToolContext) {
   const { data: offered } = await serverSupabase.rpc("baby_find", { p_item: "", p_sigungu: sigungu });
   return {
     data_kind: "sample",
-    note: "광진구 모음터 대여 물품의 시연용 가상 데이터(거점 이름은 가칭). 답변에 한 번 밝힐 것. 수량은 이 결과가 정확하니 예약 페이지에서 확인하라고 하지 말 것.",
+    note: "광진구 모음터 대여 물품의 내부 테스트용 가상 데이터(거점 이름은 가칭). 답변에 한 번 밝힐 것. 수량은 이 결과가 정확하니 예약 페이지에서 확인하라고 하지 말 것.",
     held: rows.length > 0, // 이 품목을 가진 거점이 있는지
     available_total: available,
     places: rows.map((r) => ({

@@ -23,7 +23,7 @@ export default function OpenApiGuide() {
     <main className="flex-1 bg-gray-50 px-4 py-8 md:px-6">
       <div className="mx-auto grid max-w-5xl gap-8">
         <header className="grid gap-3">
-          <p className="text-sm font-semibold text-primary-700">서로서로 Open API · 시연용</p>
+          <p className="text-sm font-semibold text-primary-700">서로서로 Open API · 내부 테스트용</p>
           <h1 className="text-2xl font-bold text-gray-900 md:text-3xl">서울시 체육시설 예약 정보 API</h1>
           <p className="max-w-3xl text-gray-600">
             서울시 공공서비스예약의 체육시설 예약 서비스와 날짜·시간별 예약 현황을 인증키 하나로 받아 갈 수 있어요.
@@ -36,7 +36,7 @@ export default function OpenApiGuide() {
             <Stat label="발급된 인증키" value={overview ? overview.keys.toLocaleString() : "…"} unit="개" />
           </dl>
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            시설·서비스 정보는 서울시 자료를 매일 0시에 받아 온 실제 정보입니다. <b>시간대별 빈자리(slots)는 시연용 가상 데이터</b>이며,
+            시설·서비스 정보는 서울시 자료를 매일 0시에 받아 온 실제 정보입니다. <b>시간대별 빈자리(slots)는 내부 테스트용 가상 데이터</b>이며,
             응답마다 <code className="font-mono">&quot;data_kind&quot;: &quot;sample&quot;</code>로 표시합니다. 실제 예약은 각 서비스의 booking_url에서 진행됩니다.
           </p>
         </header>
@@ -169,7 +169,7 @@ function KeyForm({ issued, onIssued }: { issued: Issued | null; onIssued: (v: Is
             <p className="font-semibold text-gray-900">이용 약관 (요약)</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5">
               <li>시설·서비스 정보의 출처는 서울시 공공서비스예약이며, 활용 시 출처를 표시합니다.</li>
-              <li>시간대별 예약 현황은 시연용 가상 데이터로, 실제 예약 가능 여부를 보장하지 않습니다.</li>
+              <li>시간대별 예약 현황은 내부 테스트용 가상 데이터로, 실제 예약 가능 여부를 보장하지 않습니다.</li>
               <li>인증키 하나당 하루 1,000회까지 부를 수 있고, 과도한 호출이나 부정 사용이 있으면 사용을 중지할 수 있습니다.</li>
               <li>인증키를 다른 사람과 공유하지 않습니다.</li>
             </ul>

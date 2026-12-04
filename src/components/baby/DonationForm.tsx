@@ -111,7 +111,7 @@ export default function DonationForm() {
         onSubmit={async (e) => {
           e.preventDefault();
           if (!item) return setError("등록할 품목을 골라 주세요.");
-          if (!auth.verified) return setError("본인인증(시연용 가상 인증)을 먼저 해 주세요.");
+          if (!auth.verified) return setError("본인인증(내부 테스트용 가상 인증)을 먼저 해 주세요.");
           setSending(true);
           setError(null);
           try {

@@ -23,7 +23,7 @@ type Exchange = {
   answer: string;
   cards: Recommendation[];
   followups: string[]; // AI가 제안한 이어서 물어볼 질문
-  model?: string; // 답한 모델 (두 번째 모델 시연 때 표시)
+  model?: string; // 답한 모델 (두 번째 모델로 비교할 때 표시)
   actions: { label: string; href: string }[]; // 바로 가기 버튼 (예: 바꿈터 '구해요' 글쓰기)
   error: string | null;
   done: boolean;
@@ -266,7 +266,7 @@ function ExchangeView({
             </ol>
             <p className="mt-3 text-xs text-gray-500">
               ⓘ 날짜·시간별로 남은 자리는 예약 페이지에서 확인돼요. &lsquo;신청 가능&rsquo;은 공유누리에서 방금 확인한 상태예요. 서울시 체육시설의
-              시간대는 시연용 예시 데이터예요.
+              시간대는 내부 테스트용 예시 데이터예요.
             </p>
           </div>
         )}

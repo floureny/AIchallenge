@@ -265,9 +265,9 @@ export default function SiteHeader() {
     <header className="sticky top-0 z-[1000] shrink-0 bg-white">
       {/* 시제품 안내 (공식 서비스로 오인하지 않도록) */}
       <div className="truncate bg-secondary-700 px-4 py-1 text-center text-xs leading-4 text-secondary-50 md:px-6">
-        <span className="sm:hidden">공공 AI 챌린지 출품용 <strong>시제품</strong> · 일부 준비 중</span>
+        <span className="sm:hidden">내부 테스트용 <strong>시제품</strong> · 일부 준비 중</span>
         <span className="hidden sm:inline">
-          이 누리집은 2026 공공 AI 대전환 챌린지 출품용 <strong>시제품</strong>입니다. 일부 기능은 준비 중입니다.
+          이 누리집은 내부 테스트용 <strong>시제품</strong>입니다. 일부 기능은 준비 중입니다.
         </span>
       </div>
       <div className="relative flex h-14 items-center justify-between border-b border-gray-200 px-4 md:px-6">

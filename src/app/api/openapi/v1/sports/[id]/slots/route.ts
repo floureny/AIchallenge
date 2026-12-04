@@ -1,4 +1,4 @@
-// Open API: 예약 서비스의 날짜·시간별 예약 현황 (시연용 가데이터)
+// Open API: 예약 서비스의 날짜·시간별 예약 현황 (내부 테스트용 가데이터)
 // GET /api/openapi/v1/sports/{id}/slots?key=…&from=2026-12-05&to=2026-12-07&status=available
 import { serverSupabase } from "@/lib/server-guard";
 import {

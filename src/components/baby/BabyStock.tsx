@@ -85,7 +85,7 @@ export default function BabyStockPanel({
       <div className="flex items-center gap-1.5 text-xs">
         <span aria-hidden>📦</span>
         <b className="text-gray-800">대여 현황</b>
-        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">시연용 가상 데이터</span>
+        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">내부 테스트용 가상 데이터</span>
       </div>
       <div className="mt-1.5">
         {s === undefined ? (

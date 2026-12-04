@@ -13,11 +13,11 @@ import { AdminPage, Card, Empty, ErrorBox, Loading, Segmented } from "../ui";
 
 const SIZE = 20;
 
-// 시연용 가상 데이터 표시 (시연 후 private.purge_demo_data()로 일괄 삭제)
+// 내부 테스트용 가상 데이터 표시 (테스트 후 private.purge_demo_data()로 일괄 삭제)
 export function DemoBadge() {
   return (
-    <span className="ml-1.5 rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-semibold text-violet-700" title="시연용 가상 데이터">
-      🧪 시연
+    <span className="ml-1.5 rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-semibold text-violet-700" title="내부 테스트용 가상 데이터">
+      🧪 테스트
     </span>
   );
 }

@@ -22,7 +22,7 @@ export type GatherRow = {
   raw_status: string;
   created_at: string;
   updated_at: string;
-  is_demo: boolean; // 시연용 가상 데이터 (시연 후 일괄 삭제)
+  is_demo: boolean; // 내부 테스트용 가상 데이터 (테스트 후 일괄 삭제)
   idle_days: number;
   stale: boolean;
   total: number;

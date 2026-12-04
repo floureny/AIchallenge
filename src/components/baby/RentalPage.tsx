@@ -105,7 +105,7 @@ export default function RentalPage() {
                   <Rule label="이용료" value={type.fee} />
                 </dl>
               )}
-              <p className="mt-2 text-xs text-gray-500">소유 서울특별시 광진구 · 관리 {depot?.org} · 주민이 기부한 물품을 검수·소독해 빌려 드려요. (시연용 가상 데이터)</p>
+              <p className="mt-2 text-xs text-gray-500">소유 서울특별시 광진구 · 관리 {depot?.org} · 주민이 기부한 물품을 검수·소독해 빌려 드려요. (내부 테스트용 가상 데이터)</p>
             </section>
 
             {here && here.available === 0 ? (
@@ -137,7 +137,7 @@ export default function RentalPage() {
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  if (!auth.verified) return setError("본인인증(시연용 가상 인증)을 먼저 해 주세요.");
+                  if (!auth.verified) return setError("본인인증(내부 테스트용 가상 인증)을 먼저 해 주세요.");
                   setSending(true);
                   setError(null);
                   try {
@@ -178,7 +178,7 @@ export default function RentalPage() {
                     <input type="checkbox" checked={agree.eligibility} onChange={(e) => setAgree((a) => ({ ...a, eligibility: e.target.checked }))} className="mt-0.5" />
                     <span>
                       <span className="text-danger-500">[필수]</span> 거주지·자녀 연령·감면 대상 여부를 <b>행정정보 공동이용</b>으로 확인하는 데 동의합니다. 주민등록등본·신분증을 따로 내지 않아요.
-                      <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">시연용 가상 동의</span>
+                      <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">내부 테스트용 가상 동의</span>
                     </span>
                   </label>
                   <label className="flex items-start gap-2 rounded-lg bg-gray-50 p-3 text-sm text-gray-700">

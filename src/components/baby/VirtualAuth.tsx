@@ -1,6 +1,6 @@
 "use client";
 
-// 본인인증 목업: 정식 구축 때 실제 본인인증으로 바꾼다. 시연에서는 이름·휴대폰만 받고 '가상 인증'으로 표시한다.
+// 본인인증 목업: 정식 구축 때 실제 본인인증으로 바꾼다. 내부 테스트에서는 이름·휴대폰만 받고 '가상 인증'으로 표시한다.
 import { useState } from "react";
 import { Field, inputCls } from "../ui";
 
@@ -18,7 +18,7 @@ export default function VirtualAuth({ value, onChange }: { value: AuthValue; onC
           <b>✓ 본인인증 완료</b> · {value.name} · {value.phone.replace(/^(\d{3})-?(\d{3,4})-?(\d{4})$/, "$1-****-$3")}
         </span>
         <span className="flex items-center gap-2">
-          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">시연용 가상 인증</span>
+          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">내부 테스트용 가상 인증</span>
           <button type="button" onClick={() => onChange({ ...value, verified: false })} className="text-xs text-gray-600 underline">
             다시 하기
           </button>
@@ -58,8 +58,8 @@ export default function VirtualAuth({ value, onChange }: { value: AuthValue; onC
         </button>
       </div>
       <p className="mt-2 text-xs text-gray-500">
-        <span className="mr-1 rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">시연용 가상 인증</span>
-        공모전 시제품이라 실제 인증을 하지 않아요. 가명과 가상 번호로 입력해 주세요. 정식 구축 때 휴대폰 본인인증을 연동해요.
+        <span className="mr-1 rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">내부 테스트용 가상 인증</span>
+        내부 테스트용 시제품이라 실제 인증을 하지 않아요. 가명과 가상 번호로 입력해 주세요. 정식 구축 때 휴대폰 본인인증을 연동해요.
       </p>
     </div>
   );

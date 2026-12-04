@@ -244,7 +244,7 @@ function DonationResult({ d }: { d: Donation }) {
 
       <section className="rounded-2xl border border-gray-200 bg-white p-5">
         <h3 className="flex items-center gap-2 font-bold text-gray-900">
-          🔔 알림 <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">문자·알림톡은 시연용 목업</span>
+          🔔 알림 <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">문자·알림톡은 내부 테스트용 목업</span>
         </h3>
         {d.notices.length === 0 ? (
           <p className="mt-2 text-sm text-gray-600">아직 알림이 없어요.</p>

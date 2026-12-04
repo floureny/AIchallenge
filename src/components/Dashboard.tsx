@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { TRADE_ENABLED } from "@/lib/features";
 
-// 시연 데이터가 있는 질문 (서울 광진구). 카시트는 대여 물품이 없어 '재고 없음 → 대안 안내' 장면이 나온다
+// 테스트 데이터가 있는 질문 (서울 광진구). 카시트는 대여 물품이 없어 '재고 없음 → 대안 안내' 장면이 나온다
 const EXAMPLES = [
   "이번 주 토요일 서울시 광진구 풋살장",
   "서울시 광진구 유모차 빌릴 곳",

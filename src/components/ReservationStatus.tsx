@@ -25,7 +25,7 @@ const HATCH = "repeating-linear-gradient(135deg, #cdd1d5 0 4px, #e6e8ea 4px 8px)
 
 export function SampleBadge() {
   return (
-    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800" title="시연용 예시 데이터예요">
+    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800" title="내부 테스트용 예시 데이터예요">
       예시 데이터
     </span>
   );
@@ -291,7 +291,7 @@ export function DayTimeline({ resourceId, date, sample, closed = false }: { reso
       </div>
       {sample && (
         <p className="mt-2 rounded-md bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900">
-          ⚠ 시간대 정보는 <b>시연용 예시 데이터</b>예요. 실제 빈자리는 예약 페이지에서 꼭 확인해 주세요.
+          ⚠ 시간대 정보는 <b>내부 테스트용 예시 데이터</b>예요. 실제 빈자리는 예약 페이지에서 꼭 확인해 주세요.
         </p>
       )}
     </div>

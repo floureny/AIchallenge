@@ -77,7 +77,7 @@ type Today = {
 
 const categoryOf = (grp: string) => PERSONAL_CATEGORIES.find((c) => c.code === grp);
 const taskIcon = (t: Task) => t.icon ?? categoryOf(t.grp)?.icon ?? "📦";
-const demoTag = (t: { is_demo?: boolean }) => (t.is_demo ? " · 🧪시연" : "");
+const demoTag = (t: { is_demo?: boolean }) => (t.is_demo ? " · 🧪테스트" : "");
 
 // 개인 물품 검수 항목 (관리자 상세 화면과 같은 키)
 const GOODS_CHECKS = [
@@ -474,7 +474,7 @@ function GoodsTask({ g, busy, act }: { g: Extract<Lookup, { kind: "goods" }>; bu
       <Header
         icon={cat?.icon ?? "📦"}
         title={g.item}
-        sub={`${cat?.label ?? "개인 물품"} · 접수번호 ${g.receipt_no} · ${g.depot}${g.is_demo ? " · 🧪시연" : ""}`}
+        sub={`${cat?.label ?? "개인 물품"} · 접수번호 ${g.receipt_no} · ${g.depot}${g.is_demo ? " · 🧪테스트" : ""}`}
         status={GOODS_LABEL[g.status] ?? g.status}
       />
       <dl className="grid grid-cols-[6rem_1fr] gap-y-1.5 text-base">

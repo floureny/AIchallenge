@@ -65,7 +65,7 @@ export default function BabyBoard() {
     <AdminPage
       crumbs={[{ label: "모음터", href: "/admin/gather" }, { label: "물품", href: "/admin/gather?mid=goods" }]}
       title={sub ? `물품 대여 현황판 · ${subLabel(sub)}` : "물품 대여 현황판"}
-      desc="거점마다 보유한 대여 물품(육아용품·의류·도서·공구·캠핑·기타)이 지금 어떤 상태인지 한눈에 봐요. 수기 대장 대신 여기서 바꾸면 나눔터·AI 검색에 바로 반영돼요. (시연용 가상 데이터, 거점은 가칭)"
+      desc="거점마다 보유한 대여 물품(육아용품·의류·도서·공구·캠핑·기타)이 지금 어떤 상태인지 한눈에 봐요. 수기 대장 대신 여기서 바꾸면 나눔터·AI 검색에 바로 반영돼요. (내부 테스트용 가상 데이터, 거점은 가칭)"
       action={
         <div className="flex gap-2">
           <Link href={`/admin/gather?mid=goods${sub ? `&sub=${sub}` : ""}`} className="rounded-lg bg-primary-500 px-3 py-2 text-sm font-semibold text-white">

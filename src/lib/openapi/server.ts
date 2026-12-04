@@ -1,5 +1,5 @@
 // Open API 공통 (서버 전용): 인증키 확인, 응답 형식, CORS
-// 서울시 체육시설 예약 정보만 제공한다. 시간대별 빈자리는 시연용 가데이터(data_kind = sample).
+// 서울시 체육시설 예약 정보만 제공한다. 시간대별 빈자리는 내부 테스트용 가데이터(data_kind = sample).
 import { createHash, randomBytes } from "node:crypto";
 import { serverSupabase } from "../server-guard";
 
@@ -11,7 +11,7 @@ export const CORS_HEADERS = {
 };
 
 export const NOTICE =
-  "시간대별 예약 현황(slots)은 시연용 가상 데이터입니다. 실제 예약은 booking_url(서울시 공공서비스예약)에서 진행하세요.";
+  "시간대별 예약 현황(slots)은 내부 테스트용 가상 데이터입니다. 실제 예약은 booking_url(서울시 공공서비스예약)에서 진행하세요.";
 
 // 공공데이터 OpenAPI와 같은 결과 코드
 export const RESULT = {
