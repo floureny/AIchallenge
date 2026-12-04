@@ -178,7 +178,7 @@ function KeyForm({ issued, onIssued }: { issued: Issued | null; onIssued: (v: Is
               위 내용에 동의합니다
             </label>
           </div>
-          <CaptchaField note="자동 발급을 막기 위한 문자예요. 같은 곳에서 하루 3개까지 발급할 수 있어요." />
+          <CaptchaField ref={captchaRef} note="자동 발급을 막기 위한 문자예요. 같은 곳에서 하루 3개까지 발급할 수 있어요." />
           {error && <p className="text-sm font-semibold text-danger-700" role="alert">{error}</p>}
           <div>
             <button disabled={sending || !agree} className="rounded-xl bg-primary-600 px-5 py-2.5 font-semibold text-white hover:bg-primary-700 disabled:opacity-50">
